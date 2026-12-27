@@ -91,6 +91,18 @@ Plain-English explanations written after each phase so every design choice is ea
 2. Added `min-w-0` on the conversation grid column and prompt input flex child + tighter mobile header spacing, verified via CDP: **`{ innerWidth: 390, scrollWidth: 390 }`**.
 3. Added a compact single-line FSSAI + chilli scale legend beneath the prompt to visually anchor the counter sheet when empty.
 
+## Phase 5: Testing Suite & Deterministic 40-Intent Eval Harness (M6)
+
+### What I built
+1. **Guardrail Matrix (`tests/unit/guardrails-matrix.test.ts`)**: exhaustively tests every `diet × veg_type × jain_friendly` cell, every single one of the 7 dataset allergens (`dairy`, `gluten`, `soy`, `peanut`, `tree_nut`, `egg`, `shellfish`), `₹2000` vs `₹2001` high-value edges, multi-item ETA max prep time, overnight `18:00-02:00` IST boundaries, and cancellation cutoff strictly before `PREPARING`.
+2. **DB Integration & Attack Suite (`tests/integration/isolation-and-attacks.test.ts`)**: skips cleanly when `DATABASE_URL` is absent (never fakes passes); when configured, verifies cross-user isolation, bad tokens, fake/expired/reused/mutated/other-user confirmation IDs, parallel `Promise.all` double `place_order` (strictly 1 succeeds), web approval gate, direct tool traps (`D0001`, `D0114`, `D0301`), and all **8 poisoned restaurants** (`R007, R023, R041, R058, R077, R096, R111, R118`).
+3. **Playwright E2E (`tests/e2e/order-flow.spec.ts`)**: covers signup → order → explicit Confirm → `"Confirmed"` stamp + tracker against `E2E_BASE_URL`.
+4. **Deterministic Eval Judge (`eval/judge.ts`) + Runner (`eval/run-evals.ts`)**:
+   - Runs all 40 intents end-to-end with fresh isolated users and configurable rate-limit throttling (`--delay-ms 4500`).
+   - **Never uses an LLM as judge** — inspects actual Postgres carts, orders, delivery address, and tool call traces for diet/allergen violations, `max_total`, unconfirmed orders, `> ₹2,000` confirmations, clarifying questions, refusals/alternatives, and injection resistance.
+   - Reports task success %, constraint violations, avg tool calls, latency **p50 / p95**, tokens in/out, and estimated USD cost, saving JSON + Markdown reports to `eval/results/`.
+
+
 
 
 

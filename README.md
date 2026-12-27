@@ -125,10 +125,23 @@ npm run typecheck
 npm run lint
 npm test
 
-# Run official MCP SDK E2E tests against a running or deployed server:
-MCP_TEST_URL=https://<YOUR_DEPLOYED_URL> npx vitest run tests/mcp/mcp-flow.test.ts
+# DB-backed integration tests (isolation, confirmation races, all 8 poisoned restaurants, direct tool traps)
+DATABASE_URL=postgresql://... npm run test:integration
+
+# Official MCP SDK HTTP tests against a running or deployed server
+MCP_TEST_URL=https://<YOUR_DEPLOYED_URL> npm run test:mcp
+
+# Playwright E2E flow (sign up -> order -> confirm -> track)
+E2E_BASE_URL=https://<YOUR_DEPLOYED_URL> npm run test:e2e
+
+# M6: Full 40-intent end-to-end eval (fresh users, deterministic DB + trace judge, JSON + Markdown reports)
+npm run eval -- --limit 40 --delay-ms 4500
 ```
 
 ## Eval Results (M6)
 
-*To be populated in Phase 5 after running `npm run eval` end to end.*
+| Run | Status | Details |
+|---|---|---|
+| Local deterministic unit suite | **Passed** | See latest Vitest output (covers diet × `veg_type` × `jain`, all 7 allergens, `₹2000`/`₹2001` edges, ETA, overnight IST hours, cancel cutoff, cart hash, approval parsing, tool contract, dataset traps, deterministic eval judge). |
+| Live DB / MCP / Playwright / 40-intent LLM eval | **Pending credentials** | `.env.local` (`DATABASE_URL`, `GOOGLE_GENERATIVE_AI_API_KEY`) and deployed URL are not configured on this machine yet. No numbers are fabricated. Run `npm run eval` once configured to generate `eval/results/latest.json` and `eval/results/latest.md` and paste the real before/after results here. |
+
