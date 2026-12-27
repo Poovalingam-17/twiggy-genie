@@ -7,6 +7,8 @@ import { getDb } from "@/db";
 import { chatMessages, chatSessions, orderConfirmations } from "@/db/schema";
 import { explicitlyAcknowledgesTotal, isExplicitApproval } from "@/domain/approval";
 import { extractRequestBudgetInr } from "@/domain/budget";
+import { addSessionAllergen, viewCart } from "@/domain/cart";
+import { parseHinglishConstraints, tightenDiet } from "@/domain/hinglish";
 import { HIGH_VALUE_ORDER_THRESHOLD_INR } from "@/domain/types";
 import { runGenieTurn, type GenieStreamEvent } from "@/agent/genie";
 import { enforceRateLimit, handleRouteError, requireAuth } from "@/lib/http";
@@ -140,9 +142,25 @@ export async function POST(req: NextRequest) {
         content: m.content,
       }));
 
-    // Use the latest explicit budget limit stated in this session (e.g. "under ₹300"),
+    // Bonus 1 (Hinglish): enforce stated/negated allergens & tighten-only diet IN CODE
+    // before the LLM executes — even if the model forgets to call add_session_allergen.
+    const hinglish = parseHinglishConstraints(body.message);
+
+    // Tighten diet monotonically across the current session if any earlier user message tightened it.
+    let sessionTightenedDiet = tightenDiet(user.diet, hinglish.diet);
+    for (let i = historyRows.length - 1; i >= 0; i -= 1) {
+      const m = historyRows[i];
+      if (m?.role === "user") {
+        const prev = parseHinglishConstraints(m.content);
+        sessionTightenedDiet = tightenDiet(sessionTightenedDiet, prev.diet);
+      }
+    }
+    const effectiveUser =
+      sessionTightenedDiet !== user.diet ? { ...user, diet: sessionTightenedDiet } : user;
+
+    // Use the latest explicit budget limit stated in this session (e.g. "under ₹300" / "300 ke andar"),
     // never lowering or mutating the saved profile default_budget.
-    let budgetOverride: number | null = extractRequestBudgetInr(body.message);
+    let budgetOverride: number | null = hinglish.budget_inr;
     if (budgetOverride === null) {
       for (let i = historyRows.length - 1; i >= 0; i -= 1) {
         const m = historyRows[i];
@@ -153,6 +171,18 @@ export async function POST(req: NextRequest) {
             break;
           }
         }
+      }
+    }
+
+    let updatedCartForStream: Awaited<ReturnType<typeof viewCart>> | null = null;
+    if (hinglish.allergens.length > 0) {
+      const prevCart = await viewCart(db, effectiveUser, { budgetOverride });
+      const prevSet = new Set(prevCart.session_allergens);
+      const added = await addSessionAllergen(db, effectiveUser, hinglish.allergens);
+      const changed =
+        added.removed_items.length > 0 || added.session_allergens.some((a) => !prevSet.has(a));
+      if (changed) {
+        updatedCartForStream = await viewCart(db, effectiveUser, { budgetOverride });
       }
     }
 
@@ -168,10 +198,13 @@ export async function POST(req: NextRequest) {
         };
 
         send({ type: "session", session_id: sessionId });
+        if (updatedCartForStream) {
+          send({ type: "cart", cart: updatedCartForStream });
+        }
 
         const turn = await runGenieTurn({
           db,
-          user,
+          user: effectiveUser,
           chatSessionId: sessionId,
           messages: modelMessages,
           channel: "web",

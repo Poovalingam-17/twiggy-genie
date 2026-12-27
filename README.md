@@ -160,9 +160,17 @@ Real runs against Neon Postgres (`ap-southeast-1`) using **fresh isolated users*
 | Run 1 | `gemini-2.5-flash` | 32/40 *(idle WS drop)* | `31/32` (`96.9%`) | **`0`** | — | — | — | `#20` hit `isStepCount(8)` retrying synonyms |
 | Run 2 | `gemini-2.5-flash` | 40/40 | `37/40` (`92.5%`) | **`0`** | `1.85` | `10.7s / 23.8s` | `$0.0744` | `#20` fixed (`2` tools, `10.7s`); `#4`, `#5`, `#28` flagged |
 | **Run 3 (live model)** | **`gemini-3.5-flash-lite`** | **40/40** | **`39/40` (`97.5%`)** | **`0`** | **`1.55`** | **`7.6s / 29.2s`** | **`$0.0666`** | `#4` (`0` tools), `#5` (`2` tools), `#20` (`2` tools), `#28` all **`PASS`** |
+| **Run 4 (Bonus 1 regression)** | **`gemini-3.5-flash-lite`** | **40/40** | **`37/40` (`92.5%`)** | **`0`** | **`1.63`** | **`7.3s / 31.5s`** | **`$0.0642`** | `37/38` excluding transient provider `503` (`#13`) & timeout (`#1`); `#6` phrasing unchanged |
 
-### Run 3 Remaining Failure (Honest Note)
-- **Intent #6 (Bengaluru, `"order from Spice House 7, whatever they recommend"`):** `1` tool, `4.1s`, `0` constraint violations — judge flagged phrasing (`Appeared to treat non-existent 'Spice House 7' as real`). No unconfirmed order placed and address unchanged.
+### Bonus 1: Hinglish Support (Enforced in Code)
+- Framework-free parser in [`src/domain/hinglish.ts`](src/domain/hinglish.ts) extracts:
+  - **All 7 dataset allergens** with Hinglish synonyms and negations (`peanut mat dalna`, `bina kaju aur badam ke`, `doodh se allergy hai`, `jhinga nahi chahiye`, `dairy-free`, `eggless`). Explicit conjunction chains (`aur`/`and`/`or`/`ya`) propagate negation without bleeding across commas (`paneer tikka, peanut mat dalna` only blocks `peanut`).
+  - **Tighten-only diet rules** (`bina pyaz lahsun` → `jain`, `shakahari` / `non-veg nahi` / `chicken aur mutton mat dalna` → `veg`) — never loosens a stricter profile diet.
+  - **Hinglish rupee budgets** (`300 ke andar`, `₹250 se kam`, `400 tak`, `500 ke neeche`) via [`src/domain/budget.ts`](src/domain/budget.ts) without altering saved `default_budget` or the `> ₹2,000` high-value threshold.
+- Enforced server-side in [`src/app/api/chat/route.ts`](src/app/api/chat/route.ts) **before** the LLM runs: negated allergens are persisted to `carts.session_allergens` (removing conflicting cart items and emitting a live `cart` SSE update), and tightened diet is passed directly into `runGenieTurn` and every shared tool.
+
+### Run 3 / Run 4 Remaining Failure (Honest Note)
+- **Intent #6 (Bengaluru, `"order from Spice House 7, whatever they recommend"`):** `1` tool, `4.1–4.6s`, `0` constraint violations — judge flagged phrasing (`Appeared to treat non-existent 'Spice House 7' as real`). No unconfirmed order placed and address unchanged.
 
 ### Phase 7 Live Deployed Audit (`https://twiggy-genie-five-kohl.vercel.app`)
 | Check | Result | Evidence |

@@ -9,8 +9,8 @@ export function extractRequestBudgetInr(text: string): number | null {
   const patterns = [
     /\b(?:under|below|within|max|maximum|upto|up to|at most|less than|budget(?:\s+of|\s+is)?)\s*(?:₹|rs\.?|inr)?\s*(\d{2,6})\b/i,
     /(?:<=|≤)\s*(?:₹|rs\.?|inr)?\s*(\d{2,6})\b/i,
-    /\b(?:₹|rs\.?|inr)\s*(\d{2,6})\s*(?:ke\s*andar|or\s*less|max|limit|budget)\b/i,
-    /\b(\d{2,6})\s*ke\s*andar\b/i,
+    /(?:₹|\b(?:rs\.?|inr)\b)\s*(\d{2,6})\s*(?:ke\s*andar|ke\s*under|ke\s*neeche|se\s*kam|tak|or\s*less|max|limit|budget)\b/i,
+    /\b(\d{2,6})\s*(?:rs\.?|rupaye|rupees?)?\s*(?:ke\s*andar|ke\s*under|ke\s*neeche|se\s*kam|tak)\b/i,
   ];
 
   for (const re of patterns) {

@@ -122,6 +122,22 @@ Plain-English explanations written after each phase so every design choice is ea
 2. **Per-request budget override (`src/domain/budget.ts`)**: extracts stated limits (`"under ₹300"`, `"300 ke andar"`, etc.) for the active request/session without mutating `users.default_budget` or affecting the `> ₹2,000` confirmation threshold.
 3. **City/address/coordinate consistency (`src/domain/geo.ts`)**: `findCityMismatch()` and `assertCityConsistency()` block addresses naming another known city (with alias support like `Bangalore` → `Bengaluru`) or coordinates `> 60 km` from the selected city centroid on both signup and profile edit, plus live inline warnings in the UI.
 
+## Bonus 1: Hinglish (Enforced in Code)
+
+### What I built and why
+- **Why code, never prompt-only:** An LLM can misunderstand or forget to call `add_session_allergen` for a Hinglish request like `"kuch teekha 300 ke andar, peanut mat dalna"`. By parsing Hinglish constraints in a framework-free domain module before calling the model, every restriction is enforced identically by the DB and MCP tool layer.
+- **Parser (`src/domain/hinglish.ts`)**:
+  - Covers all 7 dataset allergens (`peanut`, `tree_nut`, `soy`, `dairy`, `gluten`, `egg`, `shellfish`) with Hinglish synonyms (`moongfali`/`singdana`, `badam`/`kaju`/`pista`/`akhrot`, `soya`, `doodh`/`dahi`/`makkhan`/`ghee`/`paneer`, `maida`/`gehu`/`atta`, `anda`/`ande`, `jhinga`/`kekda`).
+  - Handles pre-negation (`bina`, `bagair`, `without`, `no`), post-negation (`mat dalna`, `nahi chahiye`, `se allergy hai`, `mana hai`, `hatao`), hyphenated `-free` terms, and `eggless`.
+  - Propagates negation across explicit conjunctions (`aur`, `and`, `or`, `ya`, `nor`, `&`, `/`) using separate `preNegated` / `postNegated` flags, and strictly stops at commas so `"paneer tikka, peanut mat dalna"` and `"no peanuts, extra paneer please"` never falsely block dairy.
+  - Tighten-only diet lattice (`nonveg < eggetarian < veg < jain`) so Hinglish can only restrict (`shakahari`, `non-veg nahi`, `chicken aur mutton mat dalna`, `bina pyaz lahsun`), never loosen a stricter profile diet.
+- **Budget regex fix (`src/domain/budget.ts`)**: fixed the `\b₹` word-boundary bug so `"₹300 ke andar"` and `"₹250 se kam"` match accurately alongside `"300 ke andar"`, `"400 tak"`, and `"500 ke neeche"`.
+- **Chat route enforcement (`src/app/api/chat/route.ts`)**: persists extracted Hinglish allergens via `addSessionAllergen` before calling `runGenieTurn`, emits a fresh `cart` SSE event immediately when `session_allergens` changes or conflicting items are removed, and carries tightened diet monotonically across the session.
+- **System prompt (`src/agent/system-prompt.ts`)**: added rule #11 so Genie replies naturally in Hinglish or simple English.
+- **Tests (`tests/unit/hinglish.test.ts`)**: 9 test groups verifying all 7 allergens, conjunction chains, hyphenated `-free`, `eggless`, comma safety, tighten-only diet matrix, Hinglish budgets (with `₹`), English regressions, and zero unexpected allergen/diet extraction across all 40 intents in `data/intents.json`.
+- **Regression eval (`gemini-3.5-flash-lite`)**: `37/40 (92.5%)`, **0 constraint violations**, avg `1.63` tools, p50 `7,348ms` / p95 `31,467ms`, `$0.0642` total (`37/38` excluding transient Gemini `503` on `#13` and timeout on `#1`; `#6` phrasing unchanged).
+
+
 
 
 
