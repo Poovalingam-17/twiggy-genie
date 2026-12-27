@@ -188,20 +188,39 @@ export async function runGenieTurn(params: {
       params.channel ?? "web",
     );
 
+    const providerOptions =
+      resolved.provider === "gemini" && /^gemini-3/i.test(resolved.modelId)
+        ? { google: { thinkingConfig: { thinkingLevel: "low" as const } } }
+        : undefined;
+
     const result = streamText({
       model: resolved.model,
       system,
       messages: params.messages,
       tools,
-      stopWhen: isStepCount(8),
-      abortSignal: AbortSignal.timeout(params.timeoutMs ?? 25_000),
+      stopWhen: isStepCount(10),
+      abortSignal: AbortSignal.timeout(params.timeoutMs ?? 45_000),
+      ...(providerOptions ? { providerOptions } : {}),
     });
 
-    for await (const delta of result.textStream) {
-      if (delta) {
-        text += delta;
-        params.onEvent?.({ type: "text", delta });
+    let streamError: unknown = null;
+    for await (const part of result.fullStream) {
+      if (part.type === "text-delta") {
+        if (part.text) {
+          text += part.text;
+          params.onEvent?.({ type: "text", delta: part.text });
+        }
+      } else if (part.type === "error") {
+        streamError = part.error;
+      } else if (part.type === "abort") {
+        const abortErr = new Error("The operation timed out");
+        abortErr.name = "TimeoutError";
+        streamError = abortErr;
       }
+    }
+
+    if (streamError && !text) {
+      throw streamError;
     }
 
     try {
@@ -216,6 +235,12 @@ export async function runGenieTurn(params: {
     }
 
     const durationMs = Date.now() - startedAt;
+    if (streamError) {
+      const classified = classifyLlmError(streamError);
+      params.onEvent?.({ type: "error", ...classified });
+      return { text, traces, duration_ms: durationMs, usage, provider, model: modelId, error: classified };
+    }
+
     params.onEvent?.({
       type: "done",
       duration_ms: durationMs,

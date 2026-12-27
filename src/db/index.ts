@@ -26,6 +26,9 @@ export function getDb(): Database {
     throw new Error("DATABASE_URL is not configured. Add it to .env.local or Vercel env vars.");
   }
   cachedPool = new Pool({ connectionString });
+  cachedPool.on("error", (err: Error) => {
+    console.warn("Neon pool idle client error:", err.message);
+  });
   cachedDb = drizzle({ client: cachedPool, schema });
   return cachedDb;
 }

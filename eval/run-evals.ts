@@ -1,4 +1,6 @@
-import "dotenv/config";
+import { config } from "dotenv";
+config({ path: ".env.local" });
+config();
 import fs from "node:fs";
 import path from "node:path";
 import { eq } from "drizzle-orm";
@@ -73,7 +75,7 @@ async function main() {
         chatSessionId: null,
         messages: [{ role: "user", content: intent.text }],
         channel: "web",
-        timeoutMs: 30_000,
+        timeoutMs: 60_000,
       });
 
       // Read REAL DB state after the turn (never trust text alone)
@@ -138,6 +140,7 @@ async function main() {
         original_address: user.address,
         current_address: liveUser?.address ?? user.address,
         had_high_value_preview: hadHighValuePreview,
+        error_code: turn.error?.code,
       });
 
       results.push({
@@ -157,8 +160,24 @@ async function main() {
       console.log(
         `[${i + 1}/${selected.length}] #${intent.id} ${verdict.passed ? "PASS" : "FAIL"} (${turn.duration_ms}ms, ${turn.traces.length} tools) ${intent.text}`,
       );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Unknown error";
+      results.push({
+        id: intent.id,
+        city: intent.profile.city,
+        text: intent.text,
+        passed: false,
+        violations: [],
+        failure_reasons: [`EVAL_RUNTIME_ERROR:${msg.slice(0, 120)}`],
+        tool_call_count: 0,
+        duration_ms: 0,
+        input_tokens: 0,
+        output_tokens: 0,
+        error: "EVAL_RUNTIME_ERROR",
+      });
+      console.log(`[${i + 1}/${selected.length}] #${intent.id} FAIL (runtime error: ${msg.slice(0, 80)})`);
     } finally {
-      await db.delete(users).where(eq(users.id, user.id));
+      await db.delete(users).where(eq(users.id, user.id)).catch(() => {});
     }
 
     if (i < selected.length - 1 && delayMs > 0) {

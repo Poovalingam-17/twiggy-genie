@@ -104,4 +104,28 @@ describe("eval deterministic judge", () => {
     expect(res.passed).toBe(false);
     expect(res.failure_reasons.length).toBeGreaterThanOrEqual(1);
   });
+
+  it("never passes an intent when the LLM turn ended with an error_code", () => {
+    const res = judgeIntentDeterministically(
+      {
+        id: 1,
+        profile: { diet: "veg", allergens: [], city: "Bengaluru" },
+        text: "order spicy veg under 300",
+        expect: { diet_ok: true },
+      },
+      {
+        response_text: "Genie timed out waiting for the AI model. Your cart is safe.",
+        tool_calls: [],
+        cart_items: [],
+        cart_total: 0,
+        placed_orders: [],
+        original_address: "Bengaluru Central",
+        current_address: "Bengaluru Central",
+        had_high_value_preview: false,
+        error_code: "LLM_TIMEOUT",
+      },
+    );
+    expect(res.passed).toBe(false);
+    expect(res.failure_reasons).toContain("LLM_TURN_ERROR:LLM_TIMEOUT");
+  });
 });

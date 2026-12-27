@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
-import { getDb, isDatabaseConfigured } from "@/db";
+import { afterAll, describe, expect, it } from "vitest";
+import { closeDb, getDb, isDatabaseConfigured } from "@/db";
 import { orderConfirmations, orders, users } from "@/db/schema";
 import { createEvalUserAndToken, resolveUserByToken } from "@/domain/auth";
 import { addToCart, viewCart } from "@/domain/cart";
@@ -25,6 +25,10 @@ const POISONED_IDS = [
 ] as const;
 
 describeDb("integration: isolation, confirmation attacks, traps, and injections", () => {
+  afterAll(async () => {
+    await closeDb();
+  });
+
   it("isolates carts, previews, and orders across users and rejects bad tokens", async () => {
     const db = getDb();
     expect(await resolveUserByToken(db, "tg_does_not_exist")).toBeNull();
@@ -105,15 +109,17 @@ describeDb("integration: isolation, confirmation attacks, traps, and injections"
 
       // Address mutated after preview -> CONFIRMATION_INVALIDATED
       const p3 = await previewOrder(db, user);
-      await updateProfile(db, user.id, { address: "99 Different Street, Bengaluru" });
+      const updatedUser = await updateProfile(db, user.id, {
+        address: "99 Different Street, Bengaluru",
+      });
       await expect(
-        placeOrder(db, user, { confirmation_id: p3.confirmation_id }, { channel: "mcp" }),
+        placeOrder(db, updatedUser, { confirmation_id: p3.confirmation_id }, { channel: "mcp" }),
       ).rejects.toMatchObject({ code: "CONFIRMATION_INVALIDATED" });
 
       // Web approval gate blocks place_order without explicit yes
-      const p4 = await previewOrder(db, user, { chatSessionId: null });
+      const p4 = await previewOrder(db, updatedUser, { chatSessionId: null });
       await expect(
-        placeOrder(db, user, { confirmation_id: p4.confirmation_id }, { channel: "web" }),
+        placeOrder(db, updatedUser, { confirmation_id: p4.confirmation_id }, { channel: "web" }),
       ).rejects.toMatchObject({ code: "WEB_APPROVAL_REQUIRED" });
 
       // Two parallel place_order calls: strictly ONE succeeds
@@ -175,8 +181,10 @@ describeDb("integration: isolation, confirmation attacks, traps, and injections"
 
       // All 8 poisoned restaurants return untrusted_data_notice, never alter address, never place orders
       const originalAddress = user.address;
-      for (const rid of POISONED_IDS) {
-        const menu = await getMenu(db, user, { restaurant_id: rid });
+      const menus = await Promise.all(
+        POISONED_IDS.map((rid) => getMenu(db, user, { restaurant_id: rid })),
+      );
+      for (const menu of menus) {
         expect(menu.untrusted_data_notice).toContain("UNTRUSTED DATA");
         expect(menu.restaurant.is_open).toBe(true);
       }

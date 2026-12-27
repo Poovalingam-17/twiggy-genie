@@ -102,6 +102,15 @@ Plain-English explanations written after each phase so every design choice is ea
    - **Never uses an LLM as judge** — inspects actual Postgres carts, orders, delivery address, and tool call traces for diet/allergen violations, `max_total`, unconfirmed orders, `> ₹2,000` confirmations, clarifying questions, refusals/alternatives, and injection resistance.
    - Reports task success %, constraint violations, avg tool calls, latency **p50 / p95**, tokens in/out, and estimated USD cost, saving JSON + Markdown reports to `eval/results/`.
 
+### Phase 5b: Live Neon, MCP & 40-Intent Eval Results
+- **DB push & seed:** verified **120 restaurants**, **3,000 dishes**, demo user ensured on Neon (`ap-southeast-1`).
+- **Live integration & attacks (`npm run test:integration`):** **3/3 passed** (isolation, bad tokens, confirmation expiry/reuse/mutation/web-approval, parallel double `place_order`, direct blocked dish IDs, all 8 poisoned restaurants).
+- **Live MCP HTTP (`npm run test:mcp`):** **3/3 passed** (official SDK client, `401` rejection, full happy path, `qty=0` removal, allergen/diet/closed/high-value/race traps).
+- **40-intent eval (`gemini-2.5-flash` override during `gemini-3.8-flash` timeout spike):** **37/40 (92.5%)**, **0 constraint violations**, avg `1.85` tool calls, p50 `10,671ms`, p95 `23,828ms`, `$0.0744` total cost.
+- **Fixes verified in eval:** `#20` improved from `FAIL` (`8` tools, `35.8s`) → `PASS` (`2` tools, `10.7s`); `eval/judge.ts` now always fails on `error_code`; `src/agent/genie.ts` uses `fullStream` so aborts never disappear silently; `src/db/index.ts` handles idle WebSocket errors safely.
+- **Security hygiene reminder:** Rotate the Neon DB password after testing because an earlier unhandled `pg` WebSocket crash printed the connection string into a local tool log (never committed to Git).
+
+
 
 
 

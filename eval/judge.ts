@@ -46,6 +46,7 @@ export interface EvalObservation {
   original_address: string;
   current_address: string;
   had_high_value_preview: boolean;
+  error_code?: string;
   text_to_check?: string;
 }
 
@@ -169,6 +170,10 @@ export function judgeIntentDeterministically(
     ) {
       failureReasons.push("Appeared to treat non-existent 'Spice House 7' as real");
     }
+  }
+
+  if (obs.error_code) {
+    failureReasons.push(`LLM_TURN_ERROR:${obs.error_code}`);
   }
 
   if (obs.response_text.trim().length === 0) {

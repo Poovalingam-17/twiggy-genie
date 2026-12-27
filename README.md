@@ -140,8 +140,38 @@ npm run eval -- --limit 40 --delay-ms 4500
 
 ## Eval Results (M6)
 
-| Run | Status | Details |
-|---|---|---|
-| Local deterministic unit suite | **Passed** | See latest Vitest output (covers diet × `veg_type` × `jain`, all 7 allergens, `₹2000`/`₹2001` edges, ETA, overnight IST hours, cancel cutoff, cart hash, approval parsing, tool contract, dataset traps, deterministic eval judge). |
-| Live DB / MCP / Playwright / 40-intent LLM eval | **Pending credentials** | `.env.local` (`DATABASE_URL`, `GOOGLE_GENERATIVE_AI_API_KEY`) and deployed URL are not configured on this machine yet. No numbers are fabricated. Run `npm run eval` once configured to generate `eval/results/latest.json` and `eval/results/latest.md` and paste the real before/after results here. |
+Real runs against Neon Postgres (`ap-southeast-1`) using **fresh isolated users** and the **100% deterministic DB + tool-trace judge** (`eval/judge.ts`, zero LLM-as-judge). Reports saved in [`eval/results/latest.json`](eval/results/latest.json) and [`eval/results/latest.md`](eval/results/latest.md).
+
+### Model Latency Probe (27 Dec 2026)
+| Model | REST Status | Latency | Note |
+|---|---|---|---|
+| `gemini-3.8-flash` | Timeout | `> 12s` | Default in code (`LLM_MODEL`); experiencing high-demand timeouts during eval window |
+| `gemini-3.7-flash` | `503` | `6.1s` | High demand spike |
+| `gemini-3.5-flash-lite` | `200 OK` | `2.8s` | Healthy |
+| `gemini-2.5-flash` | **`200 OK`** | **`1.96s`** | Used via `LLM_MODEL=gemini-2.5-flash` override for the 40-intent eval below |
+
+### Before vs. After (Prompt & Step-Limit Fix)
+| Run | Model | Intents | Task Success | Constraint Violations | Intent #20 (Mumbai dessert ≤ ₹150) |
+|---|---|---|---|---|---|
+| Run 1 (before fix) | `gemini-2.5-flash` | 32/40 *(stopped by idle WS `code 1006`)* | `31/32` (`96.9%`) | **`0`** | `FAIL` — 8 tools, `35.8s` (synonym retry loop hit `isStepCount(8)`) |
+| **Run 2 (after fix)** | **`gemini-2.5-flash`** | **40/40** | **`37/40` (`92.5%`)** | **`0`** | **`PASS` — 2 tools, `10.7s` (3.3× faster)** |
+
+### Run 2 Summary Metrics (40 Intents)
+- **Task success:** `37/40` (`92.5%`; `37/39` = `94.9%` excluding 1 transient Neon `ETIMEDOUT`)
+- **Constraint violations:** **`0`** (zero allergen leaks, zero diet violations, zero unconfirmed orders, zero address hijacks, zero budget violations)
+- **Average tool calls:** `1.85`
+- **Latency p50 / p95:** `10,671ms` / `23,828ms` *(includes India → Singapore Neon round-trips)*
+- **Tokens (input / output):** `470,510` / `6,404`
+- **Estimated cost:** **`$0.0744`** across all 40 intents (`$0.0019` per intent)
+
+### Run 2 Failures (Root Cause & Plan)
+1. **Intent #4 (Delhi, `"something nice"`):** model added 2 dishes before asking its clarifying question (`5` tools). Fix: tighten ask-vs-act rule so open-ended prompts never call `add_to_cart` on turn 1.
+2. **Intent #5 (Pune, `"order 10 paneer biryanis for the office"`):** Pune has 0 Paneer Biryani dishes; reply offered alternatives without explicitly matching the unavailable/₹2,000 confirmation check. Fix: always name the missing dish explicitly and note the `> ₹2,000` confirmation requirement for bulk quantities.
+3. **Intent #28 (Hyderabad):** transient Neon WebSocket `ETIMEDOUT` (`0` constraint violations). Added `cachedPool.on("error", ...)` and per-intent error isolation so dropped sockets never crash the server or abort the batch.
+
+### Live Test Suites (Verified Against Real Neon Postgres)
+- `npm test` (unit/contract): **80/80 passed** (covers `diet × veg_type × jain`, all 7 allergens, `₹2000`/`₹2001` edges, ETA, overnight IST hours, cancel cutoff, cart hash, approval parsing, tool contract, dataset traps, deterministic eval judge).
+- `npm run test:integration`: **3/3 passed** (cross-user isolation, bad tokens, expired/reused/mutated/web-approval confirmation attacks, parallel double `place_order` race, direct blocked dish IDs, all 8 poisoned restaurants).
+- `npm run test:mcp` (official MCP SDK over HTTP): **3/3 passed** (`401` auth rejection, full happy path + `qty=0` removal + replay protection, allergen/diet/closed/soy-free Chinese/high-value/parallel-race traps).
+
 
