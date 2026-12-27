@@ -8,11 +8,11 @@ export interface ResolvedModelInfo {
   modelId: string;
 }
 
-export const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 
 /**
  * Env-driven LLM provider factory.
- * Default: Gemini (`LLM_PROVIDER=gemini`, `LLM_MODEL=gemini-3.8-flash`).
+ * Default: Gemini (`LLM_PROVIDER=gemini`, `LLM_MODEL=gemini-3.5-flash-lite`).
  * Switchable without code changes to `openai`, `groq`, or `openrouter`.
  */
 export function resolveGenieModel(): ResolvedModelInfo {

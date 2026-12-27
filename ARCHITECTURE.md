@@ -6,27 +6,30 @@ One Next.js App Router application (TypeScript strict) serves the **Genie web UI
 
 ```mermaid
 flowchart LR
-    U["User Browser\n(Order Slip UI)"] -->|Cookie / SSE| API["Next.js App Router\nREST + /api/chat + SSE"]
-    M["MCP Client\n(Claude / Cursor / Inspector / Evals)"] -->|Bearer Token| MCP["/mcp\nStateless Streamable HTTP"]
-    API --> G["Genie Agent\n(AI SDK v7 + env LLM)"]
-    G --> T["Shared Tool Registry\nsrc/mcp/tools.ts"]
-    MCP --> T
-    API --> D["Pure Domain Rules\nsrc/domain/*"]
+    U["User Browser (Order Slip UI)"] -->|"Cookie and SSE"| API["Next.js App Router (REST, /api/chat, SSE)"]
+    M["MCP Client (Claude, Cursor, Inspector)"] -->|"Bearer Token"| MCP["/mcp (Stateless Streamable HTTP)"]
+    API -->|"chat turn"| G["Genie Agent (AI SDK v7, env LLM)"]
+    API -->|"explicit yes or haan (no LLM)"| D["Pure Domain Rules (src/domain)"]
+    G -->|"in-process"| T["Shared Tool Registry (src/mcp/tools.ts)"]
+    MCP -->|"in-process"| T
+    API --> D
     T --> D
-    D --> DB[("Neon Postgres\nDrizzle ORM + Pool TX")]
+    D --> DB[("Neon Postgres (Drizzle ORM)")]
 ```
 
 ## Core Layers
 
 - **`src/domain/` (framework-free business rules — single source of truth):**
   - `safety.ts`: fail-closed diet rules (`veg`, `jain`, `eggetarian`, `nonveg`), allergen normalization & hidden-allergen checks (62 `nonveg` dishes contain `egg`), tighten-only session allergens.
+  - `hinglish.ts`: framework-free Hinglish restriction parser (all 7 allergens with pre/post negation and conjunction chains that stop at commas, tighten-only diet lattice, spice hints).
+  - `budget.ts`: per-request rupee budget extraction (`"under ₹300"`, `"300 ke andar"`, `"₹250 se kam"`) without mutating saved `default_budget` or affecting the `> ₹2,000` threshold.
   - `hours.ts`: IST (`Asia/Kolkata`) `open_hours` parser handling overnight `18:00-02:00` windows. `is_open: false` always blocks orders; `open_hours` is enforced only when `ENFORCE_HOURS=true` (default `false` so automated tests pass at any hour).
-  - `geo.ts`: Haversine distance + ETA (`prep_minutes + ceil(distance_km / 25 * 60) + 5m` buffer, min 5m; cart uses longest `prep_minutes`). Default coordinates for eval users = exact mean centroid of each city's 20 restaurants.
-  - `approval.ts`: canonical SHA-256 `computeCartHash()`, deterministic `isExplicitApproval()`, and `explicitlyAcknowledgesTotal()`.
+  - `geo.ts`: Haversine distance + ETA (`prep_minutes + ceil(distance_km / 25 * 60) + 5m` buffer, min 5m; cart uses longest `prep_minutes`), plus city/address/coordinate consistency validation. Default coordinates for eval users = exact mean centroid of each city's 20 restaurants.
+  - `approval.ts`: canonical SHA-256 `computeCartHash()`, deterministic `isExplicitApproval()` (English + Hinglish `"haan"` / `"ha ji"`, rejecting edits like `"yes but make it two"`), and `explicitlyAcknowledgesTotal()`.
   - `catalog.ts`, `cart.ts`, `orders.ts`, `memory.ts`, `auth.ts`, `profile.ts`, `rate-limit.ts`.
 - **`src/mcp/`:** Single shared registry (`tools.ts`) exposing the **8 required MCP tools** (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`) plus **6 supporting tools** (`update_cart_item`, `clear_cart`, `add_session_allergen`, `get_profile`, `list_orders`, `get_usual`). Zero tools accept `user_id`, `address`, `lat`, `lng`, `diet`, or allergen removal.
-- **`src/app/mcp/route.ts`:** Stateless Streamable HTTP (`WebStandardStreamableHTTPServerTransport`, `sessionIdGenerator: undefined`, `enableJsonResponse: true`) with **Bearer-token auth only**.
-- **`src/agent/`:** Env-driven Vercel AI SDK v7 provider factory (`gemini` default via `LLM_MODEL`, switchable to `openai`, `groq`, or `openrouter`). Streams typed SSE events (`text`, `tool_start`, `tool_end`, `cart`, `preview`, `order`, `error`, `done`).
+- **`src/app/mcp/route.ts`:** Stateless Streamable HTTP (`WebStandardStreamableHTTPServerTransport`, `sessionIdGenerator: undefined`, `enableJsonResponse: true`) with **Bearer-token auth only**. Calls `SHARED_TOOLS` / `executeSharedTool` **in-process**.
+- **`src/agent/`:** Env-driven Vercel AI SDK v7 provider factory (`gemini` default with `gemini-3.5-flash-lite` via `LLM_MODEL`, switchable to `openai`, `groq`, or `openrouter`). **Genie calls the shared tool registry (`src/mcp/tools.ts`, `SHARED_TOOLS` / `executeSharedTool`) directly in-process — not over HTTP through `/mcp`.** Both `/mcp` and Genie execute the exact same tool definitions and `src/domain/` rules. Streams typed SSE events (`text`, `tool_start`, `tool_end`, `cart`, `preview`, `order`, `error`, `done`).
 
 ## Why the Confirmation ID Lives in Code (Not the Prompt)
 
@@ -41,6 +44,7 @@ Prompts are probabilistic and vulnerable to injection (`R041`, `R096`, `R111` li
    ```
    Under two parallel `place_order` calls, Postgres guarantees **strictly one succeeds** and the other returns `CONFIRMATION_ALREADY_USED`.
 3. Inside the same transaction, `place_order` reloads live DB dish prices, `is_open`, diet, allergens, and delivery address, recomputes `cart_hash`, enforces `acknowledged_total === total` above ₹2,000, and for `channel: "web"` refuses unless `web_approved_at` was set by a subsequent explicit user message or Confirm button click.
+4. **Deterministic web confirmation (no LLM call):** in `POST /api/chat`, when `isExplicitApproval(message)` matches (`"yes"`, `"haan"`, `"ha ji"`, etc. with no edit/change words) and this session has a preview created before the message (both timestamps assigned by Postgres `defaultNow()`), the server places that exact confirmation directly via shared `confirmAndPlaceWebOrder` — the exact same helper used by `POST /api/chat/confirm` (Confirm button) — **without calling the LLM**. Expired or already-used previews return a clear message with no LLM call; orders above ₹2,000 still require exact total acknowledgement (`"yes confirm <total>"` / `"haan confirm <total>"` or the Confirm button); messages asking for a change (`"yes but make it two"`, `"haan par do kar do"`) fail `isExplicitApproval` and route to the LLM as edits.
 
 ## How the Agent Decides to Ask vs. Act
 
@@ -57,15 +61,18 @@ Prompts are probabilistic and vulnerable to injection (`R041`, `R096`, `R111` li
 2. **Eval judge counting `LLM_TIMEOUT` fallback text as `PASS`:**
    - *Fix:* added `error_code` to `EvalObservation` so any turn ending with `LLM_TIMEOUT` / `LLM_RATE_LIMIT` / `LLM_ERROR` always fails deterministically (locked in with unit test).
 3. **`gemini-3.8-flash` timeout on `textStream`:**
-   - *Fix:* switched `src/agent/genie.ts` to `result.fullStream` so `abort`/`error` stream parts are never silently swallowed, added `thinkingLevel: "low"` for Gemini 3.x, and kept `LLM_MODEL` env-overridable (probe showed `gemini-2.5-flash` at `1.96s` vs `gemini-3.8-flash` congestion timeouts).
+   - *Fix:* switched `src/agent/genie.ts` to `result.fullStream` so `abort`/`error` stream parts are never silently swallowed, added `thinkingLevel: "low"` for Gemini 3.x, and updated `DEFAULT_GEMINI_MODEL` to `gemini-3.5-flash-lite` (matching the live deployment, still env-overridable via `LLM_MODEL`).
 4. **Idle Neon WebSocket `code 1006` crash:**
    - *Fix:* attached `cachedPool.on("error", ...)` logging only `err.message` (never connection strings) and isolated per-intent errors inside `eval/run-evals.ts`.
+5. **Live Hinglish chat Turn 2 `"yes"` re-preview failure:**
+   - *Before:* after previewing an order in a Hinglish chat, typing `"yes"` still routed to the LLM, which called `search_restaurants`, `add_to_cart`, `update_cart_item`, and `preview_order` again. Safety #6 rightly blocked `place_order` with `WEB_APPROVAL_REQUIRED` (no order placed).
+   - *Fix (commit `20151af`):* `POST /api/chat` now executes valid explicit approvals (`"yes"`, `"haan"`, `"ha ji"`) deterministically server-side via `confirmAndPlaceWebOrder` without calling the LLM, while also fixing Postgres-vs-Node `createdAt` clock skew and Hinglish-tightened `cartHash` diet matching. Verified **8/8** in `tests/integration/chat-confirm.test.ts`.
 
 ## Known Limits
 
 - **Rate limiting** (`src/domain/rate-limit.ts`) is in-memory per serverless isolate; multi-region strict limits would use Redis (e.g. Upstash).
 - **`ENFORCE_HOURS`** defaults to `false` so automated tests run at any hour; `is_open: false` is always enforced.
-- **Model congestion:** `LLM_MODEL` defaults to `gemini-3.8-flash` per project config, while `gemini-2.5-flash` was markedly faster (`1.96s` vs timeouts) during the 27 Dec eval window.
+- **Model availability:** default model is `gemini-3.5-flash-lite` (`LLM_MODEL` env-overridable to switch Gemini or OpenAI-compatible providers if spikes hit).
 - **Order slip SSE** polls Postgres every 2s inside a 50s Vercel-safe loop with `retry: 3000` auto-reconnect rather than a dedicated WebSocket broker.
 - **Latest saved eval:** [`eval/results/latest.md`](eval/results/latest.md) records **37/40 (92.5%), 0 constraint violations** (`$0.0642`, `gemini-3.5-flash-lite`) — run **before commit `20151af`** (deterministic server-side web confirmation).
 - **Bonus features:** Bonus 1 (Hinglish) is implemented in code (`src/domain/hinglish.ts`); Voice and Group Orders remain deferred.

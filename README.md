@@ -15,7 +15,7 @@ DATABASE_URL=postgresql://...
 DELIVERY_FEE_INR=0
 ENFORCE_HOURS=false
 LLM_PROVIDER=gemini
-LLM_MODEL=gemini-3.8-flash
+LLM_MODEL=gemini-3.5-flash-lite
 GOOGLE_GENERATIVE_AI_API_KEY=...
 ```
 
@@ -119,8 +119,10 @@ Required 8 tools (all hidden-test tasks work using only these 8):
 - `track_order` — timestamp-derived status (`PLACED` → `ACCEPTED` → `PREPARING` → `OUT_FOR_DELIVERY` → `DELIVERED` / `CANCELLED`) + events.
 - `cancel_order` — allowed only before `PREPARING`.
 
-Supporting tools (no address edit, no restriction loosening):
-- `update_cart_item`, `clear_cart`, `add_session_allergen`, `get_profile`, `list_orders`.
+Supporting tools (6 — no address edit, no restriction loosening):
+- `update_cart_item`, `clear_cart`, `add_session_allergen`, `get_profile`, `list_orders`, `get_usual`.
+
+*Tool execution:* External MCP clients connect over stateless Streamable HTTP to `/mcp`. The Genie web agent calls the **exact same shared tool registry (`src/mcp/tools.ts`, `SHARED_TOOLS` / `executeSharedTool`) directly in-process** — not over HTTP through `/mcp`. Explicit web approvals (`"yes"`, `"haan"`, `"ha ji"`) bypass the LLM completely and place the valid preview server-side via `confirmAndPlaceWebOrder`.
 
 ## Tests
 
@@ -129,7 +131,7 @@ npm run typecheck
 npm run lint
 npm test
 
-# DB-backed integration tests (isolation, confirmation races, all 8 poisoned restaurants, direct tool traps)
+# DB-backed integration tests (isolation, confirmation races, all 8 poisoned restaurants, direct tool traps, chat confirmation)
 DATABASE_URL=postgresql://... npm run test:integration
 
 # Official MCP SDK HTTP tests against a running or deployed server
@@ -149,10 +151,10 @@ Real runs against Neon Postgres (`ap-southeast-1`) using **fresh isolated users*
 ### Model Latency Probe (27 Dec 2026)
 | Model | REST Status | Latency | Note |
 |---|---|---|---|
-| `gemini-3.8-flash` | Timeout | `> 12s` | Default in code (`LLM_MODEL`); experiencing high-demand timeouts during eval window |
+| `gemini-3.5-flash-lite` | **`200 OK`** | **`2.8s`** | **Default in code (`DEFAULT_GEMINI_MODEL`) and live Vercel site** |
+| `gemini-3.8-flash` | Timeout | `> 12s` | High-demand timeouts during eval window (replaced as default) |
 | `gemini-3.7-flash` | `503` | `6.1s` | High demand spike |
-| `gemini-3.5-flash-lite` | `200 OK` | `2.8s` | Healthy |
-| `gemini-2.5-flash` | **`200 OK`** | **`1.96s`** | Used via `LLM_MODEL=gemini-2.5-flash` override for the 40-intent eval below |
+| `gemini-2.5-flash` | `200 OK` | `1.96s` | Used only in historical Runs 1–2 below |
 
 ### Before vs. After (Prompt, Step-Limit & Approval Fixes)
 | Run | Model | Intents | Task Success | Constraint Violations | Avg Tools | p50 / p95 | Est. Cost | Key Fix |
@@ -181,7 +183,7 @@ Real runs against Neon Postgres (`ap-southeast-1`) using **fresh isolated users*
 | 15 adversarial tasks on live `/mcp` | **PASS (15/15)** | Missing/invalid `401`, `D0581` Prawn Curry shellfish block, `D0114` hidden egg block, Jain/veg blocks, closed `R013`/`R026`, cross-restaurant block, soy-free Chinese empty + 6 same-city alts, fake & cross-user confirmations, `>₹2,000` ack, parallel double `place_order`, all 8 poisoned restaurants contained |
 | Browser E2E (`390×844` & `1440×900`) | **PASS** | `/`, `/login`, `/signup` loaded cleanly; `390px` `scrollWidth === 390` (zero overflow) |
 | Live `/api/chat` Turn 1 preview | **PASS** | Called `add_to_cart`, `preview_order`; `orders=0` |
-| Live `/api/chat` Turn 2 `"yes"` / `"haan"` / `"ha ji"` | **FIXED in `20151af` (pending push)** | Now handled deterministically in `POST /api/chat` via shared `confirmAndPlaceWebOrder` without calling the LLM (`8/8` DB integration tests pass in `tests/integration/chat-confirm.test.ts`). Re-verify live right after `git push`! |
+| Live `/api/chat` Turn 2 `"yes"` / `"haan"` / `"ha ji"` | **FIXED in `20151af` (pending push)** | Earlier live Hinglish run routed `"yes"` to the LLM, which re-ran `search_restaurants`, `add_to_cart`, `update_cart_item`, and `preview_order` — `place_order` was blocked with `WEB_APPROVAL_REQUIRED` (0 orders). Fixed deterministically in `POST /api/chat` via shared `confirmAndPlaceWebOrder` **without calling the LLM** (`8/8` DB integration tests pass in `tests/integration/chat-confirm.test.ts`). Re-verify live right after `git push`! |
 
 
 
