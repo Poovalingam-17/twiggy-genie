@@ -119,7 +119,25 @@ async function seed() {
       .onConflictDoNothing({ target: users.email });
   });
 
-  console.log("Seed complete: 120 restaurants, 3000 dishes, demo user ensured.");
+  const [rCountRow] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(restaurants);
+  const [dCountRow] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(dishes);
+
+  const restaurantCount = rCountRow?.count ?? 0;
+  const dishCount = dCountRow?.count ?? 0;
+
+  if (restaurantCount !== 120 || dishCount !== 3000) {
+    throw new Error(
+      `Seed row-count verification failed: expected 120 restaurants & 3000 dishes, got ${restaurantCount} & ${dishCount}.`,
+    );
+  }
+
+  console.log(
+    `Seed complete & verified: ${restaurantCount} restaurants, ${dishCount} dishes, demo user ensured.`,
+  );
 }
 
 seed()

@@ -173,6 +173,8 @@ export async function searchRestaurants(
         if (!input.include_unsafe) continue;
       }
 
+      if (input.veg === true && d.vegType !== "veg") continue;
+      if (input.jain === true && (d.vegType !== "veg" || !d.jainFriendly)) continue;
       if (input.max_price !== undefined && d.price > input.max_price) continue;
       if (input.spice_min !== undefined && d.spiceLevel < input.spice_min) continue;
       if (input.spice_max !== undefined && d.spiceLevel > input.spice_max) continue;

@@ -33,6 +33,8 @@ export async function GET(req: NextRequest) {
       city: sp.get("city") ?? undefined,
       cuisine: sp.get("cuisine") ?? undefined,
       query: sp.get("query") ?? sp.get("q") ?? undefined,
+      veg: parseOptionalBool(sp.get("veg")),
+      jain: parseOptionalBool(sp.get("jain")),
       min_rating: parseOptionalFloat(sp.get("min_rating")),
       max_price: parseOptionalInt(sp.get("max_price")),
       max_eta_minutes: parseOptionalInt(sp.get("max_eta_minutes") ?? sp.get("max_eta")),
