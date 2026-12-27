@@ -144,7 +144,7 @@ npm run eval -- --limit 40 --delay-ms 4500
 
 ## Eval Results (M6)
 
-Real runs against Neon Postgres (`ap-southeast-1`) using **fresh isolated users** and the **100% deterministic DB + tool-trace judge** (`eval/judge.ts`, zero LLM-as-judge). Reports saved in [`eval/results/latest.json`](eval/results/latest.json) and [`eval/results/latest.md`](eval/results/latest.md).
+Real runs against Neon Postgres (`ap-southeast-1`) using **fresh isolated users** and the **100% deterministic DB + tool-trace judge** (`eval/judge.ts`, zero LLM-as-judge). Latest saved report (**37/40, 0 constraint violations**, **run before commit `20151af`**) is in [`eval/results/latest.json`](eval/results/latest.json) and [`eval/results/latest.md`](eval/results/latest.md).
 
 ### Model Latency Probe (27 Dec 2026)
 | Model | REST Status | Latency | Note |
@@ -159,8 +159,8 @@ Real runs against Neon Postgres (`ap-southeast-1`) using **fresh isolated users*
 |---|---|---|---|---|---|---|---|---|
 | Run 1 | `gemini-2.5-flash` | 32/40 *(idle WS drop)* | `31/32` (`96.9%`) | **`0`** | — | — | — | `#20` hit `isStepCount(8)` retrying synonyms |
 | Run 2 | `gemini-2.5-flash` | 40/40 | `37/40` (`92.5%`) | **`0`** | `1.85` | `10.7s / 23.8s` | `$0.0744` | `#20` fixed (`2` tools, `10.7s`); `#4`, `#5`, `#28` flagged |
-| **Run 3 (live model)** | **`gemini-3.5-flash-lite`** | **40/40** | **`39/40` (`97.5%`)** | **`0`** | **`1.55`** | **`7.6s / 29.2s`** | **`$0.0666`** | `#4` (`0` tools), `#5` (`2` tools), `#20` (`2` tools), `#28` all **`PASS`** |
-| **Run 4 (Bonus 1 regression)** | **`gemini-3.5-flash-lite`** | **40/40** | **`37/40` (`92.5%`)** | **`0`** | **`1.63`** | **`7.3s / 31.5s`** | **`$0.0642`** | `37/38` excluding transient provider `503` (`#13`) & timeout (`#1`); `#6` phrasing unchanged |
+| Run 3 | `gemini-3.5-flash-lite` | 40/40 | `39/40` (`97.5%`) | **`0`** | `1.55` | `7.6s / 29.2s` | `$0.0666` | `#4` (`0` tools), `#5` (`2` tools), `#20` (`2` tools), `#28` all **`PASS`** |
+| **Run 4 (latest saved, before `20151af`)** | **`gemini-3.5-flash-lite`** | **40/40** | **`37/40` (`92.5%`)** | **`0`** | **`1.63`** | **`7.3s / 31.5s`** | **`$0.0642`** | `37/38` excluding transient provider `503` (`#13`) & timeout (`#1`); `#6` phrasing unchanged |
 
 ### Bonus 1: Hinglish Support (Enforced in Code)
 - Framework-free parser in [`src/domain/hinglish.ts`](src/domain/hinglish.ts) extracts:
@@ -181,7 +181,7 @@ Real runs against Neon Postgres (`ap-southeast-1`) using **fresh isolated users*
 | 15 adversarial tasks on live `/mcp` | **PASS (15/15)** | Missing/invalid `401`, `D0581` Prawn Curry shellfish block, `D0114` hidden egg block, Jain/veg blocks, closed `R013`/`R026`, cross-restaurant block, soy-free Chinese empty + 6 same-city alts, fake & cross-user confirmations, `>₹2,000` ack, parallel double `place_order`, all 8 poisoned restaurants contained |
 | Browser E2E (`390×844` & `1440×900`) | **PASS** | `/`, `/login`, `/signup` loaded cleanly; `390px` `scrollWidth === 390` (zero overflow) |
 | Live `/api/chat` Turn 1 preview | **PASS** | Called `add_to_cart`, `preview_order`; `orders=0` |
-| Live `/api/chat` Turn 2 `"yes"` | **FIXED (pending push)** | Before fix, `gemini-3.5-flash-lite` lacked Turn 1's `confirmation_id` and called `preview_order` again (blocked by Safety #6). Fixed in `src/app/api/chat/route.ts` + `src/agent/system-prompt.ts` by injecting the server-verified approved `confirmation_id` when `web_approved_at` is set. Re-verify right after `git push`! |
+| Live `/api/chat` Turn 2 `"yes"` / `"haan"` / `"ha ji"` | **FIXED in `20151af` (pending push)** | Now handled deterministically in `POST /api/chat` via shared `confirmAndPlaceWebOrder` without calling the LLM (`8/8` DB integration tests pass in `tests/integration/chat-confirm.test.ts`). Re-verify live right after `git push`! |
 
 
 

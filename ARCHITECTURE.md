@@ -67,8 +67,9 @@ Prompts are probabilistic and vulnerable to injection (`R041`, `R096`, `R111` li
 - **`ENFORCE_HOURS`** defaults to `false` so automated tests run at any hour; `is_open: false` is always enforced.
 - **Model congestion:** `LLM_MODEL` defaults to `gemini-3.8-flash` per project config, while `gemini-2.5-flash` was markedly faster (`1.96s` vs timeouts) during the 27 Dec eval window.
 - **Order slip SSE** polls Postgres every 2s inside a 50s Vercel-safe loop with `retry: 3000` auto-reconnect rather than a dedicated WebSocket broker.
-- **Bonus features** (Hinglish, Voice, Group Orders) were intentionally held back until all mandatory live checks pass on the deployed URL.
+- **Latest saved eval:** [`eval/results/latest.md`](eval/results/latest.md) records **37/40 (92.5%), 0 constraint violations** (`$0.0642`, `gemini-3.5-flash-lite`) — run **before commit `20151af`** (deterministic server-side web confirmation).
+- **Bonus features:** Bonus 1 (Hinglish) is implemented in code (`src/domain/hinglish.ts`); Voice and Group Orders remain deferred.
 
 ## 3-Line Submission Summary (≤ 600 chars)
 
-Twiggy Genie lets users order food safely from any MCP assistant (/mcp) or our "order slip" web agent with diet, allergen, closed-kitchen, >₹2,000, and prompt-injection guardrails enforced in code. Built with Next.js App Router, strict TypeScript, Neon Postgres + Drizzle interactive transactions, the official MCP SDK (stateless Streamable HTTP), and AI SDK v7; our 40-intent deterministic eval hit 39/40 (0 violations, $0.067 total) on gemini-3.5-flash-lite. Next: Hinglish allergy parsing, Web Speech voice confirmation, and Redis-backed rate limits.
+Twiggy Genie lets users order food safely from any MCP assistant (/mcp) or our "order slip" web agent with diet, allergen, closed-kitchen, >₹2,000, and prompt-injection guardrails enforced in code. Built with Next.js App Router, strict TypeScript, Neon Postgres + Drizzle transactions, official MCP SDK (stateless Streamable HTTP), AI SDK v7, and Hinglish restriction parsing. Latest saved 40-intent eval (run before commit 20151af): 37/40 (0 constraint violations, $0.064) on gemini-3.5-flash-lite. Next: voice confirmation, group orders, and Redis rate limits.

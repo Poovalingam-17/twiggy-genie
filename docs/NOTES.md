@@ -135,7 +135,7 @@ Plain-English explanations written after each phase so every design choice is ea
 - **Chat route enforcement (`src/app/api/chat/route.ts`)**: persists extracted Hinglish allergens via `addSessionAllergen` before calling `runGenieTurn`, emits a fresh `cart` SSE event immediately when `session_allergens` changes or conflicting items are removed, and carries tightened diet monotonically across the session.
 - **System prompt (`src/agent/system-prompt.ts`)**: added rule #11 so Genie replies naturally in Hinglish or simple English.
 - **Tests (`tests/unit/hinglish.test.ts`)**: 9 test groups verifying all 7 allergens, conjunction chains, hyphenated `-free`, `eggless`, comma safety, tighten-only diet matrix, Hinglish budgets (with `₹`), English regressions, and zero unexpected allergen/diet extraction across all 40 intents in `data/intents.json`.
-- **Regression eval (`gemini-3.5-flash-lite`)**: `37/40 (92.5%)`, **0 constraint violations**, avg `1.63` tools, p50 `7,348ms` / p95 `31,467ms`, `$0.0642` total (`37/38` excluding transient Gemini `503` on `#13` and timeout on `#1`; `#6` phrasing unchanged).
+- **Latest saved eval (`gemini-3.5-flash-lite`, `eval/results/latest.md`, run before commit `20151af`)**: `37/40 (92.5%)`, **0 constraint violations**, avg `1.63` tools, p50 `7,348ms` / p95 `31,467ms`, `$0.0642` total (`37/38` excluding transient Gemini `503` on `#13` and timeout on `#1`; `#6` phrasing unchanged).
 
 ## Deterministic Web Approval Fix (Post-Live Bug)
 
@@ -153,7 +153,7 @@ Plain-English explanations written after each phase so every design choice is ea
 4. **Two real bugs caught by the DB integration test**:
    - **Clock skew**: `orderConfirmations.createdAt` used Postgres `defaultNow()`, while `chatMessages.createdAt` passed Node's `new Date()`. Now both use Postgres `defaultNow()`.
    - **Hinglish diet hash match**: `preview_order` hashes `effectiveUser.diet` (e.g. `"veg"` after `"shakahari"`), while `placeOrder` hashed `liveUser.diet` (`"nonveg"`). Fixed by computing `effectiveDiet = tightenDiet(liveUser.diet, user.diet)` in `placeOrder` (strictly tighten-only) and computing `effectiveUser` before confirmation in `POST /api/chat`.
-5. **Tests**: expanded `tests/unit/approval.test.ts` and added `tests/integration/chat-confirm.test.ts` (8 DB-backed cases verifying `yes`, `haan`, `ha ji`, no preview, expired preview, repeated `yes`, `yes-with-change`, `> ₹2,000` exact-total ack, and Hinglish-tightened diet — asserting `runGenieTurn` is never called on deterministic paths).
+5. **Tests**: expanded `tests/unit/approval.test.ts` and added `tests/integration/chat-confirm.test.ts` (8/8 DB-backed cases pass; `isolation-and-attacks.test.ts` 3/3 pass). Note: the latest saved 40-intent eval (`37/40`, `0` constraint violations) was run **before commit `20151af`**.
 
 
 
