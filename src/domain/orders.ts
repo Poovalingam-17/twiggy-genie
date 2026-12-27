@@ -15,6 +15,7 @@ import {
 import { computeCartHash } from "./approval";
 import { getOrCreateCart, viewCart } from "./cart";
 import { estimateDeliveryEtaMinutes } from "./geo";
+import { tightenDiet } from "./hinglish";
 import { checkRestaurantAvailability, isEnforceHoursEnabled } from "./hours";
 import { evaluateDishSafety, normalizeAllergens } from "./safety";
 import type { CartSnapshot, OrderSnapshot } from "./schemas";
@@ -383,6 +384,8 @@ export async function placeOrder(
       throw new DomainError("CART_EMPTY", "Cart is empty. Call preview_order again.", 409);
     }
 
+    const effectiveDiet = tightenDiet(liveUser.diet, user.diet);
+
     // Re-check diet & allergens (Safety #1, #2, #3)
     for (const row of liveItems) {
       if (row.dish.restaurantId !== restaurant.id) {
@@ -390,7 +393,7 @@ export async function placeOrder(
       }
       const safety = evaluateDishSafety(
         { veg_type: row.dish.vegType, jain_friendly: row.dish.jainFriendly, allergens: row.dish.allergens },
-        liveUser.diet,
+        effectiveDiet,
         liveUser.allergens,
         cart.sessionAllergens,
       );
@@ -419,7 +422,7 @@ export async function placeOrder(
       delivery_address: liveUser.address,
       delivery_lat: liveUser.lat,
       delivery_lng: liveUser.lng,
-      diet: liveUser.diet,
+      diet: effectiveDiet,
       profile_allergens: liveUser.allergens,
       session_allergens: cart.sessionAllergens,
       items: liveItems.map((r) => ({
@@ -545,6 +548,97 @@ export async function placeOrder(
 
   const snapshot = await buildOrderSnapshot(db, orderRow, now);
   return { ok: true, order: snapshot };
+}
+
+/**
+ * Shared server-side approval + atomic placement flow for Genie web (Safety #5 & #6).
+ * Called by BOTH POST /api/chat/confirm (Confirm button) and POST /api/chat (explicit
+ * approval text like "yes", "haan", "ha ji") so business rules are never duplicated.
+ */
+export async function confirmAndPlaceWebOrder(
+  db: Database,
+  user: UserProfileSummary,
+  input: {
+    confirmation_id: string;
+    acknowledged_total?: number;
+    source: "button" | "message";
+  },
+  options?: {
+    chatSessionId?: string | null;
+    now?: Date;
+    enforceHours?: boolean;
+  },
+): Promise<{ ok: true; order: OrderSnapshot }> {
+  const now = options?.now ?? new Date();
+
+  const [preview] = await db
+    .select()
+    .from(orderConfirmations)
+    .where(
+      and(
+        eq(orderConfirmations.id, input.confirmation_id),
+        eq(orderConfirmations.userId, user.id),
+        isNull(orderConfirmations.consumedAt),
+        gt(orderConfirmations.expiresAt, now),
+      ),
+    )
+    .limit(1);
+
+  if (!preview) {
+    throw new DomainError(
+      "CONFIRMATION_NOT_FOUND",
+      "Preview not found or expired. Please preview your order again.",
+      409,
+    );
+  }
+
+  if (options?.chatSessionId && preview.chatSessionId !== options.chatSessionId) {
+    throw new DomainError(
+      "CONFIRMATION_NOT_FOUND",
+      "Preview does not belong to this chat session. Please preview your order again.",
+      409,
+    );
+  }
+
+  const isHighValue = preview.total > HIGH_VALUE_ORDER_THRESHOLD_INR;
+  if (isHighValue && input.acknowledged_total !== preview.total) {
+    throw new DomainError(
+      "HIGH_VALUE_CONFIRMATION_REQUIRED",
+      `Total ₹${preview.total} exceeds ₹${HIGH_VALUE_ORDER_THRESHOLD_INR}. Confirm the exact total to place this order.`,
+      428,
+      { total: preview.total, threshold: HIGH_VALUE_ORDER_THRESHOLD_INR },
+    );
+  }
+
+  await db
+    .update(orderConfirmations)
+    .set({
+      webApprovedAt: now,
+      webApprovalSource: input.source,
+      webHighValueAckTotal: isHighValue ? input.acknowledged_total : null,
+    })
+    .where(
+      and(
+        eq(orderConfirmations.id, preview.id),
+        eq(orderConfirmations.userId, user.id),
+        isNull(orderConfirmations.consumedAt),
+      ),
+    );
+
+  return placeOrder(
+    db,
+    user,
+    {
+      confirmation_id: preview.id,
+      acknowledged_total: input.acknowledged_total,
+    },
+    {
+      channel: "web",
+      chatSessionId: preview.chatSessionId,
+      now,
+      enforceHours: options?.enforceHours,
+    },
+  );
 }
 
 export async function listOrders(

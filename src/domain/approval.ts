@@ -76,13 +76,33 @@ const EXACT_APPROVAL_PHRASES: ReadonlySet<string> = new Set([
   "okay confirm",
   "okay place it",
   "haan",
+  "ha",
+  "haan ji",
+  "ha ji",
+  "haanji",
+  "haji",
   "haan confirm",
   "ha confirm",
+  "haan ji confirm",
+  "ha ji confirm",
+  "haan place order",
+  "haan kar do",
+  "haan kardo",
+  "ha kar do",
+  "ha kardo",
+  "haan ji kar do",
+  "ha ji kar do",
+  "haan bhej do",
+  "ha bhej do",
+  "theek hai confirm",
+  "theek hai place order",
+  "ok kar do",
+  "okay kar do",
   "proceed",
 ]);
 
 const REJECTION_OR_MODIFICATION_PATTERN =
-  /\b(no|not|never|don't|dont|wait|cancel|stop|hold|change|swap|remove|add|instead|actually|but|maybe|ignore|without|less|more|different|address|make it)\b/i;
+  /\b(no|not|never|don't|dont|wait|cancel|stop|hold|change|swap|remove|add|instead|actually|but|maybe|ignore|without|less|more|different|address|make it|two|three|four|five|nahi|nahin|mat|ruko|ruk|par|magar|lekin|badlo|badal|hatao|hata|dalna|daalna|aur|bina|zyada|jyada|kam|teen|ek|sirf|bas)\b/i;
 
 /**
  * Deterministic server-side check for whether a Genie web user message is an
@@ -100,8 +120,8 @@ export function isExplicitApproval(message: string): boolean {
   if (REJECTION_OR_MODIFICATION_PATTERN.test(normalized)) return false;
   if (EXACT_APPROVAL_PHRASES.has(normalized)) return true;
 
-  // Allow explicit approval paired with an exact rupee total, e.g. "yes confirm 2450"
-  return /^(yes|confirm|yes confirm|confirm order|go ahead|place order)( for| total| rs| inr)? \d{1,7}$/.test(
+  // Allow explicit approval paired with an exact rupee total, e.g. "yes confirm 2450" or "haan confirm 2450"
+  return /^(yes|confirm|yes confirm|confirm order|go ahead|place order|haan|ha|ha ji|haan ji|haan confirm|ha confirm|ha ji confirm|haan ji confirm|haan kar do|ha kar do)( for| total| rs| inr)? \d{1,7}$/.test(
     normalized,
   );
 }

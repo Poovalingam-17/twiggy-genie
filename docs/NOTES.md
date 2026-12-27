@@ -137,6 +137,24 @@ Plain-English explanations written after each phase so every design choice is ea
 - **Tests (`tests/unit/hinglish.test.ts`)**: 9 test groups verifying all 7 allergens, conjunction chains, hyphenated `-free`, `eggless`, comma safety, tighten-only diet matrix, Hinglish budgets (with `₹`), English regressions, and zero unexpected allergen/diet extraction across all 40 intents in `data/intents.json`.
 - **Regression eval (`gemini-3.5-flash-lite`)**: `37/40 (92.5%)`, **0 constraint violations**, avg `1.63` tools, p50 `7,348ms` / p95 `31,467ms`, `$0.0642` total (`37/38` excluding transient Gemini `503` on `#13` and timeout on `#1`; `#6` phrasing unchanged).
 
+## Deterministic Web Approval Fix (Post-Live Bug)
+
+### What happened
+- After previewing an order in a Hinglish chat, typing `"yes"` still routed to the LLM, which re-ran `search_restaurants`, `add_to_cart`, `update_cart_item`, and `preview_order`, causing `place_order` to be blocked with `WEB_APPROVAL_REQUIRED`.
+
+### What I fixed in code (not the prompt)
+1. **Shared domain helper (`confirmAndPlaceWebOrder` in `src/domain/orders.ts`)**: extracted the exact approval + high-value + atomic placement flow so `POST /api/chat/confirm` (Confirm button) and `POST /api/chat` (explicit approval text) run the exact same code.
+2. **Deterministic bypass (`src/app/api/chat/route.ts`)**: when `isExplicitApproval(message)` is true and this session has a preview created before the message:
+   - Valid, unexpired, unused preview → places immediately via `confirmAndPlaceWebOrder(..., { source: "message" })` without calling the LLM, emitting `order`, `cart`, `text`, and `done` SSE events.
+   - Already consumed or expired preview → returns a clear deterministic message without calling the LLM or placing anything.
+   - Above `₹2,000` without exact total acknowledgement → leaves preview valid & unused and asks for `yes confirm <total>` (or Confirm button) without calling the LLM.
+   - Messages with changes (`"yes but make it two"`, `"haan par do kar do"`) fail `isExplicitApproval` and go to the LLM as normal edits.
+3. **Hinglish approval parsing (`src/domain/approval.ts`)**: added `"haan"`, `"ha"`, `"ha ji"`, `"haan ji"`, `"haanji"`, `"haji"`, `"haan kar do"`, `"haan confirm <total>"`, `"ha ji <total>"`, and Hinglish edit/rejection words (`par`, `magar`, `lekin`, `nahi`, `mat`, `badlo`, `hatao`, `aur`, `kam`, `zyada`, `two`, `three`, etc.) — intentionally excluding bare `"do"` so `"haan kar do"` works.
+4. **Two real bugs caught by the DB integration test**:
+   - **Clock skew**: `orderConfirmations.createdAt` used Postgres `defaultNow()`, while `chatMessages.createdAt` passed Node's `new Date()`. Now both use Postgres `defaultNow()`.
+   - **Hinglish diet hash match**: `preview_order` hashes `effectiveUser.diet` (e.g. `"veg"` after `"shakahari"`), while `placeOrder` hashed `liveUser.diet` (`"nonveg"`). Fixed by computing `effectiveDiet = tightenDiet(liveUser.diet, user.diet)` in `placeOrder` (strictly tighten-only) and computing `effectiveUser` before confirmation in `POST /api/chat`.
+5. **Tests**: expanded `tests/unit/approval.test.ts` and added `tests/integration/chat-confirm.test.ts` (8 DB-backed cases verifying `yes`, `haan`, `ha ji`, no preview, expired preview, repeated `yes`, `yes-with-change`, `> ₹2,000` exact-total ack, and Hinglish-tightened diet — asserting `runGenieTurn` is never called on deterministic paths).
+
 
 
 
