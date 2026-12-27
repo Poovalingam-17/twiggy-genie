@@ -30,3 +30,15 @@ Plain-English explanations written after each phase so every design choice is ea
 - `DELIVERY_FEE_INR=0` by default (`total === subtotal`, returned explicitly in every breakdown).
 - LLM provider defaults to Gemini via env vars (`LLM_PROVIDER`, `LLM_MODEL`, API key) so switching providers requires no code change.
 - 5 supporting MCP tools are kept alongside the 8 required tools, and every hidden-test task must also work using only the 8 required tools.
+
+### Phase 1b: Auth, Profile & Commerce API
+- **Auth (`src/domain/auth.ts`)**: Node built-in `scryptSync` with random 16-byte salt and `timingSafeEqual` (memory-hard like argon2, zero native-addon build failures on Windows/Vercel). Bearer tokens (`tg_...`) are stored **SHA-256 hashed** in `api_tokens` — plaintext tokens are returned only once at creation.
+- **Required contract `POST /api/eval/token`**: creates a fresh isolated `is_eval_user` with the exact requested profile (`diet`, `allergens`, `city`, `budget?`), defaulting address/coords to the **exact mean centroid** of that city's 20 restaurants from `data/restaurants.json`.
+- **Rate limiting (`src/domain/rate-limit.ts`)**: sliding-window limiter returning `429` + `Retry-After` on `/api/auth/login`, `/api/auth/signup`, and `/api/eval/token` (in-memory per isolate; swap for Redis in multi-region prod).
+- **Catalog & "Kept off your plate" (`src/domain/catalog.ts`)**: hides unsafe dishes and closed restaurants by default and returns real `hidden_summary` counts by reason (e.g., `contains_allergen:soy`, `diet_mismatch:...`, `RESTAURANT_CLOSED`). When nothing fits, suggests safe open alternatives **strictly inside the user's city**.
+- **Cart (`src/domain/cart.ts`)**: supports add, quantity update, and `quantity=0` removal; enforces allergens, diet, closed restaurants, and one-restaurant-per-cart (`DIFFERENT_RESTAURANT`). `addSessionAllergen()` only tightens restrictions and immediately removes newly conflicting cart items.
+- **Orders (`src/domain/orders.ts`)**:
+  - **Timestamp-derived lifecycle** (`PLACED` → `ACCEPTED` +30s → `PREPARING` +120s → `OUT_FOR_DELIVERY` +300s → `DELIVERED` +600s) works on serverless Vercel with zero background workers. `POST /api/orders/:id/advance` fast-forwards the next milestone for instant demos.
+  - Cancel is allowed only strictly before `PREPARING` (`PLACED` or `ACCEPTED`).
+  - `placeOrder()` consumes `order_confirmations` atomically with a single conditional `UPDATE ... WHERE consumed_at IS NULL AND expires_at > NOW() RETURNING *` inside a Postgres transaction, then re-checks live prices, open status, diet, allergens, canonical `cart_hash`, `> ₹2,000` `acknowledged_total`, and Genie web approval.
+

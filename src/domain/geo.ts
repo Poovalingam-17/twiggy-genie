@@ -10,12 +10,12 @@ export interface Coordinates {
  * Used as default coordinates when a profile/eval token omits explicit lat/lng.
  */
 export const CITY_DEFAULT_COORDS: Readonly<Record<KnownCity, Coordinates>> = {
-  Bengaluru: { lat: 12.9716, lng: 77.5946 },
-  Chennai: { lat: 13.0827, lng: 80.2707 },
-  Delhi: { lat: 28.6139, lng: 77.209 },
-  Hyderabad: { lat: 17.385, lng: 78.4867 },
-  Mumbai: { lat: 19.076, lng: 72.8777 },
-  Pune: { lat: 18.5204, lng: 73.8567 },
+  Bengaluru: { lat: 12.96801, lng: 77.5871 },
+  Chennai: { lat: 13.06893, lng: 80.27467 },
+  Delhi: { lat: 28.62248, lng: 77.21457 },
+  Hyderabad: { lat: 17.38923, lng: 78.48036 },
+  Mumbai: { lat: 19.05897, lng: 72.87822 },
+  Pune: { lat: 18.51159, lng: 73.87447 },
 };
 
 const CITY_LOOKUP: ReadonlyMap<string, KnownCity> = new Map(
