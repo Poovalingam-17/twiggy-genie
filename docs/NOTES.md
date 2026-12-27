@@ -110,6 +110,14 @@ Plain-English explanations written after each phase so every design choice is ea
 - **Fixes verified in eval:** `#20` improved from `FAIL` (`8` tools, `35.8s`) → `PASS` (`2` tools, `10.7s`); `eval/judge.ts` now always fails on `error_code`; `src/agent/genie.ts` uses `fullStream` so aborts never disappear silently; `src/db/index.ts` handles idle WebSocket errors safely.
 - **Security hygiene reminder:** Rotate the Neon DB password after testing because an earlier unhandled `pg` WebSocket crash printed the connection string into a local tool log (never committed to Git).
 
+## Phase 7: Live Deployed Audit (`https://twiggy-genie-five-kohl.vercel.app`)
+- Moved `docs/ARCHITECTURE.md` to root `ARCHITECTURE.md` and added live URL to `README.md`.
+- Verified live `/api/health`, `POST /api/eval/token`, official MCP SDK HTTP suite (**3/3 PASS**), **15/15 adversarial tasks** (incl. `D0581` Prawn Curry shellfish block, `D0114` hidden egg, closed `R013`/`R026`, soy-free Chinese, high-value ack, parallel double `place_order`, all 8 poisoned restaurants), and live browser checks at `390×844` (`sw=390`) & `1440×900`.
+- Caught & fixed a real multi-turn chat bug: on Turn 2 (`"yes"`), `gemini-3.5-flash-lite` lacked Turn 1's `confirmation_id` and called `preview_order` again — Safety #6 rightly refused the new unapproved preview! Fixed cleanly in `src/app/api/chat/route.ts` + `src/agent/system-prompt.ts` by passing the server-verified approved `confirmation_id` when `web_approved_at` is set.
+- Added `vercel.json` (`"regions": ["sin1"]`) to co-locate functions with Neon `ap-southeast-1`.
+- Re-ran full 40-intent eval with live model **`gemini-3.5-flash-lite`**: **`39/40` (`97.5%`)**, **`0` constraint violations**, avg `1.55` tool calls, p50 `7,556ms` / p95 `29,238ms`, **`$0.0666` total**. `#4` (`0` tools), `#5` (`2` tools), `#20` (`2` tools), and `#28` all passed; only `#6` (`Spice House 7` phrasing) flagged with 0 violations.
+
+
 
 
 

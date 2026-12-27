@@ -77,6 +77,13 @@ export async function POST(req: NextRequest) {
       .returning();
 
     // Server-side Safety #6 approval check (never left solely to the prompt)
+    let approvedPreview: {
+      confirmation_id: string;
+      total: number;
+      requires_high_value_confirmation: boolean;
+      high_value_acknowledged: boolean;
+    } | null = null;
+
     if (isExplicitApproval(body.message)) {
       const [pending] = await db
         .select()
@@ -107,6 +114,13 @@ export async function POST(req: NextRequest) {
             ...(ackTotal !== null ? { webHighValueAckTotal: ackTotal } : {}),
           })
           .where(eq(orderConfirmations.id, pending.id));
+
+        approvedPreview = {
+          confirmation_id: pending.id,
+          total: pending.total,
+          requires_high_value_confirmation: isHighValue,
+          high_value_acknowledged: isHighValue ? ackTotal === pending.total : true,
+        };
       }
     }
 
@@ -144,6 +158,7 @@ export async function POST(req: NextRequest) {
           chatSessionId: sessionId,
           messages: modelMessages,
           channel: "web",
+          approvedPreview,
           onEvent: send,
         });
 

@@ -7,7 +7,7 @@ import { viewCart } from "@/domain/cart";
 import type { UserProfileSummary } from "@/domain/types";
 import { executeSharedTool, SHARED_TOOLS } from "@/mcp/tools";
 import { DEFAULT_GEMINI_MODEL, resolveGenieModel } from "./model";
-import { buildGenieSystemPrompt } from "./system-prompt";
+import { buildGenieSystemPrompt, type ApprovedPreviewContext } from "./system-prompt";
 
 export interface ToolTraceEntry {
   call_id: string;
@@ -158,6 +158,7 @@ export async function runGenieTurn(params: {
   messages: ModelMessage[];
   timeoutMs?: number;
   channel?: "web" | "mcp";
+  approvedPreview?: ApprovedPreviewContext | null;
   onEvent?: (event: GenieStreamEvent) => void;
 }): Promise<GenieTurnResult> {
   const startedAt = Date.now();
@@ -178,7 +179,11 @@ export async function runGenieTurn(params: {
       .where(eq(carts.userId, params.user.id))
       .limit(1);
 
-    const system = buildGenieSystemPrompt(params.user, cart?.sessionAllergens ?? []);
+    const system = buildGenieSystemPrompt(
+      params.user,
+      cart?.sessionAllergens ?? [],
+      params.approvedPreview ?? null,
+    );
     const tools = buildAiSdkTools(
       params.db,
       params.user,
