@@ -100,6 +100,7 @@ function buildAiSdkTools(
   traces: ToolTraceEntry[],
   onEvent?: (event: GenieStreamEvent) => void,
   channel: "web" | "mcp" = "web",
+  budgetOverride?: number | null,
 ): ToolSet {
   const toolMap: ToolSet = {};
 
@@ -114,7 +115,7 @@ function buildAiSdkTools(
 
         const outcome = await executeSharedTool(
           def as never,
-          { db, user, channel, chatSessionId },
+          { db, user, channel, chatSessionId, budgetOverride },
           rawArgs,
         );
         const durationMs = Date.now() - started;
@@ -138,7 +139,7 @@ function buildAiSdkTools(
             if (payload.order) onEvent?.({ type: "order", order: payload.order });
           }
           if (CART_MUTATING_TOOLS.has(def.name)) {
-            const latestCart = await viewCart(db, user).catch(() => null);
+            const latestCart = await viewCart(db, user, { budgetOverride }).catch(() => null);
             if (latestCart) onEvent?.({ type: "cart", cart: latestCart });
           }
         }
@@ -159,6 +160,7 @@ export async function runGenieTurn(params: {
   timeoutMs?: number;
   channel?: "web" | "mcp";
   approvedPreview?: ApprovedPreviewContext | null;
+  budgetOverride?: number | null;
   onEvent?: (event: GenieStreamEvent) => void;
 }): Promise<GenieTurnResult> {
   const startedAt = Date.now();
@@ -183,6 +185,7 @@ export async function runGenieTurn(params: {
       params.user,
       cart?.sessionAllergens ?? [],
       params.approvedPreview ?? null,
+      params.budgetOverride ?? null,
     );
     const tools = buildAiSdkTools(
       params.db,
@@ -191,6 +194,7 @@ export async function runGenieTurn(params: {
       traces,
       params.onEvent,
       params.channel ?? "web",
+      params.budgetOverride ?? null,
     );
 
     const providerOptions =

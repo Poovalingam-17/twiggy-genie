@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Database } from "../db";
 import { cartItems, carts, dishes, restaurants } from "../db/schema";
+import { resolveEffectiveBudget } from "./budget";
 import { estimateDeliveryEtaMinutes } from "./geo";
 import { checkRestaurantAvailability, isEnforceHoursEnabled } from "./hours";
 import {
@@ -45,7 +46,7 @@ export async function getOrCreateCart(db: Database, userId: string) {
 export async function viewCart(
   db: Database,
   user: UserProfileSummary,
-  options?: { now?: Date; enforceHours?: boolean },
+  options?: { now?: Date; enforceHours?: boolean; budgetOverride?: number | null },
 ): Promise<CartSnapshot> {
   const now = options?.now ?? new Date();
   const enforceHours = options?.enforceHours ?? isEnforceHoursEnabled();
@@ -132,12 +133,13 @@ export async function viewCart(
       )
     : null;
 
+  const effectiveBudget = resolveEffectiveBudget(user.default_budget, options?.budgetOverride);
   const budgetWarning =
-    user.default_budget !== null && total > user.default_budget
+    effectiveBudget !== null && total > effectiveBudget
       ? {
-          budget: user.default_budget,
+          budget: effectiveBudget,
           total,
-          over_by: total - user.default_budget,
+          over_by: total - effectiveBudget,
         }
       : null;
 

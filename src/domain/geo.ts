@@ -79,3 +79,78 @@ export function estimateDeliveryEtaMinutes(
     eta_minutes: Math.max(0, Math.round(prepMinutes)) + travelMinutes,
   };
 }
+
+export const MAX_CITY_RADIUS_KM = 60;
+
+const CITY_ALIASES: Readonly<Record<string, KnownCity>> = {
+  bengaluru: "Bengaluru",
+  bangalore: "Bengaluru",
+  chennai: "Chennai",
+  madras: "Chennai",
+  delhi: "Delhi",
+  "new delhi": "Delhi",
+  hyderabad: "Hyderabad",
+  mumbai: "Mumbai",
+  bombay: "Mumbai",
+  pune: "Pune",
+};
+
+/**
+ * Checks whether address text mentions another known dataset city (without mentioning
+ * the selected city) or whether coordinates sit > 60 km from the selected city center.
+ */
+export function findCityMismatch(input: {
+  city: KnownCity;
+  address: string;
+  lat?: number;
+  lng?: number;
+}): { mismatch: boolean; message: string | null; conflicting_city?: KnownCity; distance_km?: number } {
+  const lowerAddress = input.address.toLowerCase();
+  const mentionedCities = new Set<KnownCity>();
+
+  for (const [alias, canonical] of Object.entries(CITY_ALIASES)) {
+    const re = new RegExp(`\\b${alias}\\b`, "i");
+    if (re.test(lowerAddress)) {
+      mentionedCities.add(canonical);
+    }
+  }
+
+  if (mentionedCities.size > 0 && !mentionedCities.has(input.city)) {
+    const otherCity = [...mentionedCities][0]!;
+    return {
+      mismatch: true,
+      conflicting_city: otherCity,
+      message: `Your delivery address mentions ${otherCity}, which disagrees with your selected city (${input.city}). Update the address or change the selected city to match.`,
+    };
+  }
+
+  if (input.lat !== undefined && input.lng !== undefined) {
+    const center = CITY_DEFAULT_COORDS[input.city];
+    const distKm = haversineDistanceKm(center, { lat: input.lat, lng: input.lng });
+    if (distKm > MAX_CITY_RADIUS_KM) {
+      return {
+        mismatch: true,
+        distance_km: distKm,
+        message: `The coordinates (${input.lat.toFixed(4)}, ${input.lng.toFixed(4)}) are ${distKm} km from ${input.city}, outside the ${MAX_CITY_RADIUS_KM} km city limit.`,
+      };
+    }
+  }
+
+  return { mismatch: false, message: null };
+}
+
+export function assertCityConsistency(input: {
+  city: KnownCity;
+  address: string;
+  lat?: number;
+  lng?: number;
+}): void {
+  const result = findCityMismatch(input);
+  if (result.mismatch) {
+    throw new DomainError("VALIDATION_ERROR", result.message ?? "Address does not match selected city.", 400, {
+      city: input.city,
+      ...(result.conflicting_city ? { conflicting_city: result.conflicting_city } : {}),
+      ...(result.distance_km !== undefined ? { distance_km: result.distance_km } : {}),
+    });
+  }
+}

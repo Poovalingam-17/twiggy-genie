@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import type { Database } from "../db";
 import { users } from "../db/schema";
 import { toProfileSummary } from "./auth";
-import { getDefaultCoordsForCity } from "./geo";
+import { assertCityConsistency, getDefaultCoordsForCity } from "./geo";
 import { normalizeAllergens } from "./safety";
 import type { UpdateProfileRequest } from "./schemas";
 import { DomainError, type UserProfileSummary } from "./types";
@@ -28,7 +28,7 @@ export async function updateProfile(
 ): Promise<UserProfileSummary> {
   const existing = await getProfile(db, userId);
 
-  let nextCity = existing.city;
+  let nextCity = getDefaultCoordsForCity(existing.city).city;
   let nextLat = patch.lat ?? existing.lat;
   let nextLng = patch.lng ?? existing.lng;
 
@@ -41,6 +41,14 @@ export async function updateProfile(
     }
   }
 
+  const nextAddress = patch.address !== undefined ? patch.address.trim() : existing.address;
+  assertCityConsistency({
+    city: nextCity,
+    address: nextAddress,
+    lat: nextLat,
+    lng: nextLng,
+  });
+
   const [updated] = await db
     .update(users)
     .set({
@@ -49,7 +57,7 @@ export async function updateProfile(
       allergens:
         patch.allergens !== undefined ? normalizeAllergens(patch.allergens) : existing.allergens,
       city: nextCity,
-      address: patch.address !== undefined ? patch.address.trim() : existing.address,
+      address: nextAddress,
       lat: nextLat,
       lng: nextLng,
       defaultBudget:

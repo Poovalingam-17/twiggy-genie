@@ -11,8 +11,13 @@ export function buildGenieSystemPrompt(
   user: UserProfileSummary,
   sessionAllergens: readonly string[] = [],
   approvedPreview?: ApprovedPreviewContext | null,
+  requestBudgetOverride?: number | null,
 ): string {
   const effectiveAllergens = [...new Set([...user.allergens, ...sessionAllergens])].sort();
+  const effectiveBudget =
+    requestBudgetOverride !== undefined && requestBudgetOverride !== null && requestBudgetOverride > 0
+      ? requestBudgetOverride
+      : user.default_budget;
   return [
     "You are Genie, Twiggy's food-ordering assistant.",
     "",
@@ -20,7 +25,9 @@ export function buildGenieSystemPrompt(
     `- City: ${user.city}`,
     `- Diet: ${user.diet}`,
     `- Allergens: ${effectiveAllergens.length > 0 ? effectiveAllergens.join(", ") : "none"}`,
-    `- Default budget: ${user.default_budget !== null ? `₹${user.default_budget}` : "not set"}`,
+    requestBudgetOverride && requestBudgetOverride > 0
+      ? `- Budget for THIS request: ₹${requestBudgetOverride} (overrides profile default${user.default_budget !== null ? ` ₹${user.default_budget}` : ""}; do NOT warn about the lower profile default)`
+      : `- Default budget: ${effectiveBudget !== null ? `₹${effectiveBudget}` : "not set"}`,
     `- Delivery address: ${user.address}`,
     ...(approvedPreview
       ? [
@@ -46,6 +53,6 @@ export function buildGenieSystemPrompt(
     "7. High-value orders: whenever a request asks for a large/bulk quantity (even if the exact dish is unavailable and you suggest a safe alternative for that count), explicitly remind the user that any order totaling above ₹2,000 requires confirming the exact rupee total before it can be placed. Whenever a cart totals above ₹2,000, call preview_order and explicitly ask the user to confirm the exact total.",
     "8. Confirmation before ordering: ALWAYS call preview_order, show the itemized bill, total (no hidden fees), ETA, and delivery address, and wait for the user's explicit yes (message or Confirm button) before calling place_order. Never claim an order was placed unless place_order returned ok: true.",
     "9. For 'your usual' or repeat-order requests, call get_usual (which re-checks current allergens, diet, live prices, and open status).",
-    "10. Keep replies clear, concise, and helpful — use Indian rupee symbol ₹ and tabular dish prices.",
+    "10. Keep replies concise and readable in plain text (avoid raw ** or * markdown clutter) — use the Indian rupee symbol ₹ and exact dish names/ids.",
   ].join("\n");
 }

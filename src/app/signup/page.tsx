@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { CounterLogoMark } from "@/components/FoodMarks";
-import { DIET_VALUES, KNOWN_CITIES } from "@/domain/types";
+import { findCityMismatch } from "@/domain/geo";
+import { DIET_VALUES, KNOWN_CITIES, type KnownCity } from "@/domain/types";
 
 const KNOWN_ALLERGENS = ["dairy", "gluten", "soy", "peanut", "tree_nut", "egg", "shellfish"];
 
@@ -30,6 +31,11 @@ export default function SignupPage() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    const mismatch = findCityMismatch({ city: city as KnownCity, address });
+    if (mismatch.mismatch) {
+      setError(mismatch.message);
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch("/api/auth/signup", {
@@ -146,6 +152,15 @@ export default function SignupPage() {
             placeholder="e.g. 12 MG Road, Indiranagar"
             className="mt-1 w-full border border-[#14213D]/35 bg-[#FBFCFD] px-3 py-2 text-sm"
           />
+          {(() => {
+            const check = findCityMismatch({ city: city as KnownCity, address });
+            if (!check.mismatch) return null;
+            return (
+              <p role="alert" className="mt-1.5 border-l-2 border-[#C62828] pl-2 text-xs text-[#C62828]">
+                {check.message}
+              </p>
+            );
+          })()}
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>

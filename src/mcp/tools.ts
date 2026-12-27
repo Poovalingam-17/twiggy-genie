@@ -36,6 +36,7 @@ export interface ToolExecutionContext {
   user: UserProfileSummary;
   channel: "mcp" | "web";
   chatSessionId?: string | null;
+  budgetOverride?: number | null;
 }
 
 export interface ToolErrorPayload {
@@ -195,7 +196,10 @@ export const SHARED_TOOLS = [
     description:
       "View the current user's cart with live dish prices, ETA (longest prep time + travel), active session allergens, budget warning, high-value (> ₹2,000) flag, and zero hidden fees (total === subtotal when DELIVERY_FEE_INR=0).",
     inputSchema: emptyInputSchema,
-    execute: async (ctx) => ({ ok: true, cart: await viewCart(ctx.db, ctx.user) }),
+    execute: async (ctx) => ({
+      ok: true,
+      cart: await viewCart(ctx.db, ctx.user, { budgetOverride: ctx.budgetOverride }),
+    }),
   }),
   defineTool({
     name: "preview_order",
@@ -206,6 +210,7 @@ export const SHARED_TOOLS = [
     execute: (ctx) =>
       previewOrder(ctx.db, ctx.user, {
         chatSessionId: ctx.chatSessionId ?? null,
+        budgetOverride: ctx.budgetOverride,
       }),
   }),
   defineTool({

@@ -117,6 +117,12 @@ Plain-English explanations written after each phase so every design choice is ea
 - Added `vercel.json` (`"regions": ["sin1"]`) to co-locate functions with Neon `ap-southeast-1`.
 - Re-ran full 40-intent eval with live model **`gemini-3.5-flash-lite`**: **`39/40` (`97.5%`)**, **`0` constraint violations**, avg `1.55` tool calls, p50 `7,556ms` / p95 `29,238ms`, **`$0.0666` total**. `#4` (`0` tools), `#5` (`2` tools), `#20` (`2` tools), and `#28` all passed; only `#6` (`Spice House 7` phrasing) flagged with 0 violations.
 
+### Live-Site UX Fixes
+1. **Safe markdown rendering (`src/components/SafeReplyText.tsx`)**: parses `**bold**`, `*italic*`, `` `code` ``, headings, and bullet lists directly into React elements — zero `dangerouslySetInnerHTML`, so raw HTML in catalog text is always escaped.
+2. **Per-request budget override (`src/domain/budget.ts`)**: extracts stated limits (`"under ₹300"`, `"300 ke andar"`, etc.) for the active request/session without mutating `users.default_budget` or affecting the `> ₹2,000` confirmation threshold.
+3. **City/address/coordinate consistency (`src/domain/geo.ts`)**: `findCityMismatch()` and `assertCityConsistency()` block addresses naming another known city (with alias support like `Bangalore` → `Bengaluru`) or coordinates `> 60 km` from the selected city centroid on both signup and profile edit, plus live inline warnings in the UI.
+
+
 
 
 

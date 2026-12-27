@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from
 import { and, eq, gt, isNull, or } from "drizzle-orm";
 import type { Database } from "../db";
 import { apiTokens, users } from "../db/schema";
-import { getDefaultCoordsForCity } from "./geo";
+import { assertCityConsistency, getDefaultCoordsForCity } from "./geo";
 import { normalizeAllergens } from "./safety";
 import type { EvalTokenRequest, LoginRequest, SignupRequest } from "./schemas";
 import { DomainError, type UserProfileSummary } from "./types";
@@ -116,6 +116,10 @@ export async function signupUser(
   }
 
   const { city, coords } = getDefaultCoordsForCity(input.city);
+  const nextLat = input.lat ?? coords.lat;
+  const nextLng = input.lng ?? coords.lng;
+  assertCityConsistency({ city, address: input.address.trim(), lat: nextLat, lng: nextLng });
+
   const userId = randomUUID();
   const [inserted] = await db
     .insert(users)
@@ -128,8 +132,8 @@ export async function signupUser(
       allergens: normalizeAllergens(input.allergens),
       city,
       address: input.address.trim(),
-      lat: input.lat ?? coords.lat,
-      lng: input.lng ?? coords.lng,
+      lat: nextLat,
+      lng: nextLng,
       defaultBudget: input.default_budget ?? null,
       isEvalUser: false,
     })

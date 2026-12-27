@@ -2,14 +2,22 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { extractRequestBudgetInr } from "@/domain/budget";
+import { findCityMismatch } from "@/domain/geo";
 import type { CartSnapshot, OrderSnapshot } from "@/domain/schemas";
-import { DIET_VALUES, KNOWN_CITIES, type UserProfileSummary } from "@/domain/types";
+import {
+  DIET_VALUES,
+  KNOWN_CITIES,
+  type KnownCity,
+  type UserProfileSummary,
+} from "@/domain/types";
 import { ChilliScale, CounterLogoMark, VegMark } from "./FoodMarks";
 import OrderSlip, {
   type HiddenPlateSummary,
   type OrderSlipEvent,
   type PreviewSlipState,
 } from "./OrderSlip";
+import SafeReplyText from "./SafeReplyText";
 
 interface ToolTrace {
   call_id: string;
@@ -60,6 +68,7 @@ export default function GenieWorkspace() {
   const [orderEvents, setOrderEvents] = useState<OrderSlipEvent[]>([]);
   const [sseState, setSseState] = useState<"idle" | "live" | "reconnecting">("idle");
   const [hiddenSummary, setHiddenSummary] = useState<HiddenPlateSummary | null>(null);
+  const [requestBudget, setRequestBudget] = useState<number | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -81,8 +90,10 @@ export default function GenieWorkspace() {
     return `${prefix}-${msgSeqRef.current}`;
   };
 
-  const refreshCart = useCallback(async () => {
-    const res = await fetch("/api/cart", { cache: "no-store" });
+  const refreshCart = useCallback(async (budgetOverride?: number | null) => {
+    const query =
+      budgetOverride && budgetOverride > 0 ? `?budget=${encodeURIComponent(budgetOverride)}` : "";
+    const res = await fetch(`/api/cart${query}`, { cache: "no-store" });
     if (res.ok) {
       const data = await res.json();
       setCart(data.cart ?? null);
@@ -211,6 +222,11 @@ export default function GenieWorkspace() {
     setInput("");
     setStreaming(true);
 
+    const parsedLimit = extractRequestBudgetInr(text);
+    if (parsedLimit !== null) {
+      setRequestBudget(parsedLimit);
+    }
+
     const userMsg: ChatItem = {
       id: nextId("u"),
       role: "user",
@@ -314,8 +330,9 @@ export default function GenieWorkspace() {
           } else if (payload.type === "order" && payload.order) {
             setActiveOrder(payload.order);
             setPreview(null);
+            setRequestBudget(null);
             connectOrderSse(payload.order.id);
-            await refreshCart();
+            await refreshCart(null);
           } else if (payload.type === "error" && payload.message) {
             setErrorBanner(payload.message);
             setMessages((prev) =>
@@ -358,7 +375,8 @@ export default function GenieWorkspace() {
       }
       setActiveOrder(data.order);
       setPreview(null);
-      await refreshCart();
+      setRequestBudget(null);
+      await refreshCart(null);
       connectOrderSse(data.order.id);
       setMessages((prev) => [
         ...prev,
@@ -421,6 +439,14 @@ export default function GenieWorkspace() {
   async function handleSaveProfile(e: FormEvent) {
     e.preventDefault();
     if (!profileDraft) return;
+    const mismatch = findCityMismatch({
+      city: profileDraft.city as KnownCity,
+      address: profileDraft.address,
+    });
+    if (mismatch.mismatch) {
+      setErrorBanner(mismatch.message);
+      return;
+    }
     const res = await fetch("/api/profile", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -437,7 +463,7 @@ export default function GenieWorkspace() {
       setProfile(data.profile);
       setPreview(null);
       setProfileOpen(false);
-      await Promise.all([refreshCart(), refreshHiddenSummary()]);
+      await Promise.all([refreshCart(requestBudget), refreshHiddenSummary()]);
     } else {
       setErrorBanner(data?.error?.message ?? "Could not update profile.");
     }
@@ -450,6 +476,8 @@ export default function GenieWorkspace() {
       setSessionId(data.session.id);
       setMessages([]);
       setPreview(null);
+      setRequestBudget(null);
+      await refreshCart(null);
       inputRef.current?.focus();
     }
   }
@@ -588,6 +616,18 @@ export default function GenieWorkspace() {
                   </select>
                 </label>
               </div>
+              {(() => {
+                const check = findCityMismatch({
+                  city: profileDraft.city as KnownCity,
+                  address: profileDraft.address,
+                });
+                if (!check.mismatch) return null;
+                return (
+                  <p role="alert" className="border-l-2 border-[#C62828] bg-[#C62828]/8 px-2.5 py-1.5 text-xs text-[#C62828]">
+                    {check.message}
+                  </p>
+                );
+              })()}
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <label>
                   <span className="mb-1 block font-medium">Diet</span>
@@ -757,15 +797,15 @@ export default function GenieWorkspace() {
                       <div className="mb-1 text-xs font-semibold text-[#14213D]/65">
                         {m.role === "user" ? "You" : "Genie"}
                       </div>
-                      <div
-                        className={
-                          m.role === "user"
-                            ? "text-base font-medium text-[#14213D]"
-                            : "whitespace-pre-wrap text-sm leading-relaxed text-[#14213D]/95"
-                        }
-                      >
-                        {m.content || (streaming && m.role === "assistant" ? "Checking the catalog..." : "")}
-                      </div>
+                      {m.role === "user" ? (
+                        <div className="text-base font-medium text-[#14213D]">{m.content}</div>
+                      ) : m.content ? (
+                        <SafeReplyText text={m.content} />
+                      ) : (
+                        <div className="text-sm text-[#14213D]/60">
+                          {streaming ? "Checking the catalog..." : ""}
+                        </div>
+                      )}
 
                       {/* Readable tool-call trace */}
                       {m.tool_calls && m.tool_calls.length > 0 && (

@@ -138,13 +138,22 @@ export interface PreviewOrderResult {
 export async function previewOrder(
   db: Database,
   user: UserProfileSummary,
-  options?: { chatSessionId?: string | null; now?: Date; enforceHours?: boolean },
+  options?: {
+    chatSessionId?: string | null;
+    now?: Date;
+    enforceHours?: boolean;
+    budgetOverride?: number | null;
+  },
 ): Promise<PreviewOrderResult> {
   const now = options?.now ?? new Date();
   const enforceHours = options?.enforceHours ?? isEnforceHoursEnabled();
 
   const cart = await getOrCreateCart(db, user.id);
-  const snapshot = await viewCart(db, user, { now, enforceHours });
+  const snapshot = await viewCart(db, user, {
+    now,
+    enforceHours,
+    budgetOverride: options?.budgetOverride,
+  });
 
   if (snapshot.items.length === 0 || !snapshot.restaurant_id) {
     throw new DomainError("CART_EMPTY", "Your cart is empty. Add dishes before previewing.", 400, {

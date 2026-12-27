@@ -6,6 +6,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { chatMessages, chatSessions, orderConfirmations } from "@/db/schema";
 import { explicitlyAcknowledgesTotal, isExplicitApproval } from "@/domain/approval";
+import { extractRequestBudgetInr } from "@/domain/budget";
 import { HIGH_VALUE_ORDER_THRESHOLD_INR } from "@/domain/types";
 import { runGenieTurn, type GenieStreamEvent } from "@/agent/genie";
 import { enforceRateLimit, handleRouteError, requireAuth } from "@/lib/http";
@@ -139,6 +140,22 @@ export async function POST(req: NextRequest) {
         content: m.content,
       }));
 
+    // Use the latest explicit budget limit stated in this session (e.g. "under ₹300"),
+    // never lowering or mutating the saved profile default_budget.
+    let budgetOverride: number | null = extractRequestBudgetInr(body.message);
+    if (budgetOverride === null) {
+      for (let i = historyRows.length - 1; i >= 0; i -= 1) {
+        const m = historyRows[i];
+        if (m?.role === "user") {
+          const found = extractRequestBudgetInr(m.content);
+          if (found !== null) {
+            budgetOverride = found;
+            break;
+          }
+        }
+      }
+    }
+
     const sessionId = session.id;
     const encoder = new TextEncoder();
 
@@ -159,6 +176,7 @@ export async function POST(req: NextRequest) {
           messages: modelMessages,
           channel: "web",
           approvedPreview,
+          budgetOverride,
           onEvent: send,
         });
 
