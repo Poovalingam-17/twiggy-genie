@@ -1,11 +1,97 @@
 @import "tailwindcss";
 
+@theme inline {
+  --color-paper: #fbfcfd;
+  --color-ink: #14213d;
+  --color-marigold: #f2a900;
+  --color-leaf: #1b7f3a;
+  --color-chilli: #c62828;
+  --color-egg: #8a5a00;
+  --color-rule: #d5dce6;
+  --font-sans: var(--font-anek-latin), system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 :root {
   color-scheme: light;
+  --paper: #fbfcfd;
+  --ink: #14213d;
+  --marigold: #f2a900;
+  --leaf: #1b7f3a;
+  --chilli: #c62828;
+  --egg: #8a5a00;
+  --rule: #d5dce6;
+  --slip-bg: #ffffff;
 }
 
 body {
-  background-color: #faf7f2;
-  color: #1c1917;
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-anek-latin), system-ui, -apple-system, sans-serif;
+}
+
+/* Focus ring for keyboard accessibility */
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Receipt / kitchen order slip perforated bottom edge */
+.slip-perforated-edge {
+  width: 100%;
+  height: 12px;
+  background:
+    linear-gradient(135deg, var(--slip-bg) 50%, transparent 50%) 0 0 / 14px 12px repeat-x,
+    linear-gradient(225deg, var(--slip-bg) 50%, transparent 50%) 0 0 / 14px 12px repeat-x;
+  filter: drop-shadow(0 1px 0 rgba(20, 33, 61, 0.22));
+}
+
+.slip-tear-line {
+  border-top: 1.5px dashed #8d9ab0;
+}
+
+/* Motion only when something changes: a new line prints or stamp lands */
+@keyframes slipLinePrint {
+  0% {
+    opacity: 0.25;
+    transform: translateY(-6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes stampLand {
+  0% {
+    opacity: 0;
+    transform: rotate(-12deg) scale(1.45);
+  }
+  70% {
+    opacity: 1;
+    transform: rotate(-5deg) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-6deg) scale(1);
+  }
+}
+
+.animate-line-print {
+  animation: slipLinePrint 220ms ease-out both;
+}
+
+.animate-stamp-land {
+  animation: stampLand 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-line-print,
+  .animate-stamp-land {
+    animation: none !important;
+  }
+  * {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
 }

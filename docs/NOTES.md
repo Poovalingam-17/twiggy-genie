@@ -74,5 +74,23 @@ Plain-English explanations written after each phase so every design choice is ea
 5. **G2 Preference memory (`src/domain/memory.ts` + `get_usual` tool)**: ranks past non-cancelled orders by frequency & recency, then **re-checks live DB** for open status, live prices, current diet, and current effective allergens before suggesting "your usual".
 6. **G3 Live order tracking (`GET /api/orders/[id]/events`)**: ownership-checked SSE stream with `retry: 3000`, initial snapshot, heartbeats, and a Vercel-safe 50s loop so browser `EventSource` reconnects seamlessly without WebSocket infrastructure.
 
+## Phase 4: "The order slip" UI Redesign & Visual Audit
+
+### What I built
+- **Typography & Palette (`src/app/layout.tsx`, `src/app/globals.css`)**: Anek Latin loaded via `next/font/google`, tabular rupee figures (`tabular-nums`), paper white `#FBFCFD`, ink blue `#14213D`, marigold `#F2A900`, leaf green `#1B7F3A`, chilli red `#C62828`, ochre egg mark `#8A5A00`. Flat ruled lines, zero gradients/glassmorphism/sparkles/emoji/all-caps eyebrows.
+- **Marks (`src/components/FoodMarks.tsx`)**: crisp inline SVG FSSAI veg, Jain (`J`), egg, and non-veg marks plus a 1–5 chilli scale and receipt-tooth logo mark.
+- **Order slip (`src/components/OrderSlip.tsx`)**:
+  - Perforated serrated bottom edge, aligned rupee figures, live ETA badge, quantity adjusters (`+/-`), no-hidden-fees line.
+  - Signature **"Kept off your plate"** strip displaying **real API `hidden_summary` counts** (from `GET /api/restaurants?limit=1` on load and updated live from every `search_restaurants` / `get_menu` tool call), expandable to exact block reasons.
+  - Motion only when state changes (`.animate-line-print` for bill lines, `.animate-stamp-land` for the green **"Confirmed"** rubber stamp after a real order), respecting `prefers-reduced-motion`.
+  - Live SSE order timeline continuing straight down the same slip.
+- **Workspace & Auth pages (`src/components/GenieWorkspace.tsx`, `login`, `signup`)**: zero marketing hero — first screen opens straight to `"What are we ordering?"` with 3 real example orders and the compact Veg/Jain/Egg/Non-veg/Spice legend. Mobile (`390px`) shows chat first with a sticky bottom bar opening the bill as a keyboard-accessible bottom sheet (`Escape` to close, `aria-modal="true"`).
+
+### Browser Screenshot Critique & Fixes (`1440×900` and true `390×844` via CDP)
+1. Fixed stray straight vertical side-borders below the perforated serrated teeth by separating `.slip-perforated-edge` from the bordered inner card.
+2. Added `min-w-0` on the conversation grid column and prompt input flex child + tighter mobile header spacing, verified via CDP: **`{ innerWidth: 390, scrollWidth: 390 }`**.
+3. Added a compact single-line FSSAI + chilli scale legend beneath the prompt to visually anchor the counter sheet when empty.
+
+
 
 

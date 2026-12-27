@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { CounterLogoMark } from "@/components/FoodMarks";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -36,14 +37,23 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12">
-      <h1 className="text-2xl font-bold text-stone-900">Sign in to Twiggy Genie</h1>
-      <p className="mt-1 text-sm text-stone-600">
+    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12 text-[#14213D]">
+      <Link href="/" className="mb-8 inline-flex items-center gap-2 text-lg font-bold">
+        <CounterLogoMark />
+        <span>Twiggy Genie</span>
+      </Link>
+
+      <h1 className="text-2xl font-bold tracking-tight">Sign in</h1>
+      <p className="mt-1 text-sm text-[#14213D]/70">
         Your diet, allergens, address, and orders stay isolated to your account.
       </p>
-      <form onSubmit={onSubmit} className="mt-6 space-y-4 border border-stone-300 bg-white p-6">
+
+      <form
+        onSubmit={onSubmit}
+        className="mt-6 space-y-4 border-y border-[#14213D] bg-white px-5 py-6"
+      >
         <div>
-          <label className="block text-sm font-medium text-stone-800" htmlFor="email">
+          <label className="block text-sm font-medium" htmlFor="email">
             Email
           </label>
           <input
@@ -52,11 +62,11 @@ export default function LoginPage() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full border border-stone-300 px-3 py-2 text-sm"
+            className="mt-1 w-full border border-[#14213D]/35 bg-[#FBFCFD] px-3 py-2 text-sm"
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-stone-800" htmlFor="password">
+          <label className="block text-sm font-medium" htmlFor="password">
             Password
           </label>
           <input
@@ -65,21 +75,26 @@ export default function LoginPage() {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 w-full border border-stone-300 px-3 py-2 text-sm"
+            className="mt-1 w-full border border-[#14213D]/35 bg-[#FBFCFD] px-3 py-2 text-sm"
           />
         </div>
-        {error && <p className="text-sm text-red-700">{error}</p>}
+        {error && (
+          <p role="alert" className="border-l-2 border-[#C62828] pl-2.5 text-sm text-[#C62828]">
+            {error}
+          </p>
+        )}
         <button
           type="submit"
           disabled={loading}
-          className="w-full bg-stone-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+          className="w-full bg-[#14213D] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#1e3159] disabled:opacity-50"
         >
           {loading ? "Signing in..." : "Sign in"}
         </button>
       </form>
-      <p className="mt-4 text-sm text-stone-600">
+
+      <p className="mt-5 text-sm text-[#14213D]/75">
         New here?{" "}
-        <Link href="/signup" className="underline">
+        <Link href="/signup" className="font-semibold text-[#14213D] underline underline-offset-2">
           Create an account
         </Link>
       </p>
