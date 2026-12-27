@@ -59,4 +59,20 @@ Plain-English explanations written after each phase so every design choice is ea
 5. **Official MCP SDK client E2E test (`tests/mcp/mcp-flow.test.ts`)** using `Client` + `StreamableHTTPClientTransport` against `MCP_TEST_URL`.
 6. **README.md** documenting `.env.local`, `POST /api/eval/token` (`curl` + PowerShell), MCP Inspector, Cursor, and Claude Desktop configs.
 
+## Phase 3: Genie Agent, Streaming Trace, Preference Memory & Live SSE
+
+### What I built
+1. **Env-driven LLM provider factory (`src/agent/model.ts`)**: defaults to Gemini (`LLM_PROVIDER=gemini`, `LLM_MODEL=gemini-2.5-flash`) via `@ai-sdk/google`, and switches cleanly to `openai`, `groq`, or `openrouter` using env vars only.
+2. **Genie agent loop (`src/agent/genie.ts`)**:
+   - Uses Vercel AI SDK v7 (`streamText`, `tool`, `isStepCount(8)`), wrapping the **exact same `SHARED_TOOLS`** from `src/mcp/tools.ts` with `channel: 'web'`.
+   - Emits clean typed SSE events (`session`, `text`, `tool_start`, `tool_end` with `duration_ms`, `cart`, `preview`, `order`, `error`, `done`).
+   - Enforces a 25-second `AbortSignal.timeout`, classifies `LLM_TIMEOUT` / `LLM_RATE_LIMIT` / `LLM_NOT_CONFIGURED` cleanly, and validates tool args via Zod so **bad tool calls, timeouts, or 429s never lose the cart**.
+3. **Server-enforced confirmation gate (Safety #6)**:
+   - `POST /api/chat` persists the incoming user message first, then checks `isExplicitApproval(message)` against any unconsumed, unexpired `order_confirmations` created *before* that message. High-value orders (`> ₹2,000`) additionally require `explicitlyAcknowledgesTotal(message, total)` or clicking the dedicated high-value Confirm button.
+   - `POST /api/chat/confirm` handles the explicit Confirm button deterministically (marks `web_approval_source = 'button'`, places order atomically without an extra LLM round-trip).
+4. **Ask-vs-act & multi-turn edits (`src/agent/system-prompt.ts`)**: asks ONE clarifying question only when ambiguous (`"something nice"`, `"make it two"` with empty cart); otherwise acts and states assumptions. Always calls `get_menu` / `view_cart` for exact `dish_id`s, calls `add_session_allergen` when new allergies appear in chat, refuses blocked constraints with same-city alternatives only, and frames catalog text as untrusted data.
+5. **G2 Preference memory (`src/domain/memory.ts` + `get_usual` tool)**: ranks past non-cancelled orders by frequency & recency, then **re-checks live DB** for open status, live prices, current diet, and current effective allergens before suggesting "your usual".
+6. **G3 Live order tracking (`GET /api/orders/[id]/events`)**: ownership-checked SSE stream with `retry: 3000`, initial snapshot, heartbeats, and a Vercel-safe 50s loop so browser `EventSource` reconnects seamlessly without WebSocket infrastructure.
+
+
 

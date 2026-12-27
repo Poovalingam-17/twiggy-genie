@@ -7,6 +7,7 @@ import {
   viewCart,
 } from "@/domain/cart";
 import { getMenu, searchRestaurants } from "@/domain/catalog";
+import { getUserUsual } from "@/domain/memory";
 import {
   cancelOrder,
   listOrders,
@@ -291,6 +292,14 @@ export const SHARED_TOOLS = [
       "Supporting tool: list the user's past orders (most recent first) to support tracking and 'your usual' suggestions.",
     inputSchema: listOrdersInputSchema,
     execute: (ctx, args) => listOrders(ctx.db, ctx.user, args.limit ?? 10),
+  }),
+  defineTool({
+    name: "get_usual",
+    tier: "supporting",
+    description:
+      "Supporting tool: suggest the user's most frequent past order ('your usual'), AFTER re-checking current open status, live prices, diet, and effective allergens (profile ∪ session).",
+    inputSchema: emptyInputSchema,
+    execute: (ctx) => getUserUsual(ctx.db, ctx.user),
   }),
 ] as const;
 
