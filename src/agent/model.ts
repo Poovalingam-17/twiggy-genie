@@ -8,9 +8,11 @@ export interface ResolvedModelInfo {
   modelId: string;
 }
 
+export const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
+
 /**
  * Env-driven LLM provider factory.
- * Default: Gemini (`LLM_PROVIDER=gemini`, `LLM_MODEL=gemini-2.5-flash`).
+ * Default: Gemini (`LLM_PROVIDER=gemini`, `LLM_MODEL=gemini-3.8-flash`).
  * Switchable without code changes to `openai`, `groq`, or `openrouter`.
  */
 export function resolveGenieModel(): ResolvedModelInfo {
@@ -25,7 +27,7 @@ export function resolveGenieModel(): ResolvedModelInfo {
         "Missing Gemini API key. Set GOOGLE_GENERATIVE_AI_API_KEY (or GEMINI_API_KEY) in .env.local / Vercel env vars.",
       );
     }
-    const modelId = process.env.LLM_MODEL?.trim() || "gemini-2.5-flash";
+    const modelId = process.env.LLM_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
     const google = createGoogleGenerativeAI({ apiKey });
     return { model: google(modelId), provider: "gemini", modelId };
   }
@@ -58,7 +60,7 @@ export function resolveGenieModel(): ResolvedModelInfo {
     if (!apiKey) {
       throw new Error("Missing OPENROUTER_API_KEY for LLM_PROVIDER=openrouter.");
     }
-    const modelId = process.env.LLM_MODEL?.trim() || "google/gemini-2.5-flash";
+    const modelId = process.env.LLM_MODEL?.trim() || `google/${DEFAULT_GEMINI_MODEL}`;
     const openrouter = createOpenAI({
       apiKey,
       baseURL: "https://openrouter.ai/api/v1",

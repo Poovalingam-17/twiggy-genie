@@ -11,7 +11,7 @@ DATABASE_URL=postgresql://...
 DELIVERY_FEE_INR=0
 ENFORCE_HOURS=false
 LLM_PROVIDER=gemini
-LLM_MODEL=gemini-2.5-flash
+LLM_MODEL=gemini-3.8-flash
 GOOGLE_GENERATIVE_AI_API_KEY=...
 ```
 

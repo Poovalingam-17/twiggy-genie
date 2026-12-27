@@ -62,7 +62,7 @@ Plain-English explanations written after each phase so every design choice is ea
 ## Phase 3: Genie Agent, Streaming Trace, Preference Memory & Live SSE
 
 ### What I built
-1. **Env-driven LLM provider factory (`src/agent/model.ts`)**: defaults to Gemini (`LLM_PROVIDER=gemini`, `LLM_MODEL=gemini-2.5-flash`) via `@ai-sdk/google`, and switches cleanly to `openai`, `groq`, or `openrouter` using env vars only.
+1. **Env-driven LLM provider factory (`src/agent/model.ts`)**: defaults to Gemini (`LLM_PROVIDER=gemini`, `LLM_MODEL=gemini-3.8-flash`) via `@ai-sdk/google`, and switches cleanly to `openai`, `groq`, or `openrouter` using env vars only.
 2. **Genie agent loop (`src/agent/genie.ts`)**:
    - Uses Vercel AI SDK v7 (`streamText`, `tool`, `isStepCount(8)`), wrapping the **exact same `SHARED_TOOLS`** from `src/mcp/tools.ts` with `channel: 'web'`.
    - Emits clean typed SSE events (`session`, `text`, `tool_start`, `tool_end` with `duration_ms`, `cart`, `preview`, `order`, `error`, `done`).

@@ -6,7 +6,7 @@ import { carts } from "@/db/schema";
 import { viewCart } from "@/domain/cart";
 import type { UserProfileSummary } from "@/domain/types";
 import { executeSharedTool, SHARED_TOOLS } from "@/mcp/tools";
-import { resolveGenieModel } from "./model";
+import { DEFAULT_GEMINI_MODEL, resolveGenieModel } from "./model";
 import { buildGenieSystemPrompt } from "./system-prompt";
 
 export interface ToolTraceEntry {
@@ -164,7 +164,7 @@ export async function runGenieTurn(params: {
   const traces: ToolTraceEntry[] = [];
   let text = "";
   let provider = process.env.LLM_PROVIDER ?? "gemini";
-  let modelId = process.env.LLM_MODEL ?? "gemini-2.5-flash";
+  let modelId = process.env.LLM_MODEL ?? DEFAULT_GEMINI_MODEL;
   const usage = { input_tokens: 0, output_tokens: 0, total_tokens: 0 };
 
   try {

@@ -6,6 +6,7 @@ import { closeDb, getDb, isDatabaseConfigured } from "../src/db";
 import { cartItems, carts, dishes, orderConfirmations, orderItems, orders, users } from "../src/db/schema";
 import { createEvalUserAndToken } from "../src/domain/auth";
 import { runGenieTurn } from "../src/agent/genie";
+import { DEFAULT_GEMINI_MODEL } from "../src/agent/model";
 import { judgeIntentDeterministically, type EvalDishObservation, type IntentSpec } from "./judge";
 
 function getArg(flag: string, fallback: string): string {
@@ -180,7 +181,7 @@ async function main() {
   const summary = {
     timestamp: new Date().toISOString(),
     provider: process.env.LLM_PROVIDER ?? "gemini",
-    model: process.env.LLM_MODEL ?? "gemini-2.5-flash",
+    model: process.env.LLM_MODEL ?? DEFAULT_GEMINI_MODEL,
     total_intents: results.length,
     passed: passedCount,
     failed: results.length - passedCount,
