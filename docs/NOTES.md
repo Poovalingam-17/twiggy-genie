@@ -42,3 +42,21 @@ Plain-English explanations written after each phase so every design choice is ea
   - Cancel is allowed only strictly before `PREPARING` (`PLACED` or `ACCEPTED`).
   - `placeOrder()` consumes `order_confirmations` atomically with a single conditional `UPDATE ... WHERE consumed_at IS NULL AND expires_at > NOW() RETURNING *` inside a Postgres transaction, then re-checks live prices, open status, diet, allergens, canonical `cart_hash`, `> ₹2,000` `acknowledged_total`, and Genie web approval.
 
+## Phase 2: Domain Guardrails & Stateless MCP Server (`/mcp`)
+
+### What I built
+1. **Shared tool registry (`src/mcp/tools.ts`)**: single source of truth used by BOTH `/mcp` and the Phase 3 Genie web agent — zero duplicate business logic.
+   - 8 required tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
+   - 5 supporting tools: `update_cart_item`, `clear_cart`, `add_session_allergen`, `get_profile`, `list_orders`.
+   - Every hidden-test task works using only the 8 required tools (`add_to_cart` accepts `quantity: 0` to remove and `replace_quantity: true` to set an exact quantity).
+   - **No tool accepts `user_id`, `address`, `delivery_address`, `lat`, `lng`, `diet`, or allergen removal** — enforced by unit tests (`tests/unit/mcp-tools.test.ts`).
+2. **Structured errors with next steps**: aligned guardrail error codes (`ALLERGEN_BLOCKED`, `DIET_BLOCKED`, `RESTAURANT_CLOSED`, `CONFIRMATION_EXPIRED`, `CONFIRMATION_ALREADY_USED`, `HIGH_VALUE_CONFIRMATION_REQUIRED`, `WEB_APPROVAL_REQUIRED`, `DIFFERENT_RESTAURANT`, etc.). Every error returns `{ ok: false, error: { code, message, suggested_next_step } }` with `isError: true` in MCP.
+3. **Stateless Streamable HTTP endpoint (`src/app/mcp/route.ts`)**:
+   - Lives at the exact path `/mcp` (not `/api/mcp`).
+   - Uses `WebStandardStreamableHTTPServerTransport` with `sessionIdGenerator: undefined` and `enableJsonResponse: true` so it runs cleanly on Vercel Serverless without sticky sessions.
+   - **Bearer-token auth only** (`requireAuth(req, { bearerOnly: true })`) — cookies are ignored on `/mcp`, and missing/invalid tokens return HTTP `401` before the transport runs.
+4. **Untrusted data & minimal fields**: `search_restaurants` and `get_menu` hide unsafe dishes and closed restaurants by default, report `hidden_summary` counts by reason, include `untrusted_data_notice`, and return same-city safe alternatives when nothing fits.
+5. **Official MCP SDK client E2E test (`tests/mcp/mcp-flow.test.ts`)** using `Client` + `StreamableHTTPClientTransport` against `MCP_TEST_URL`.
+6. **README.md** documenting `.env.local`, `POST /api/eval/token` (`curl` + PowerShell), MCP Inspector, Cursor, and Claude Desktop configs.
+
+

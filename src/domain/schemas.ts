@@ -78,8 +78,18 @@ export const getMenuInputSchema = z.object({
 export type GetMenuInput = z.infer<typeof getMenuInputSchema>;
 
 export const addToCartInputSchema = z.object({
-  dish_id: z.string().trim().min(1).max(32),
-  quantity: z.number().int().min(1).max(50).default(1),
+  dish_id: z.string().trim().min(1).max(32).describe("Exact dataset dish id, e.g. D0001."),
+  quantity: z
+    .number()
+    .int()
+    .min(0)
+    .max(50)
+    .default(1)
+    .describe("Quantity to add (1-50). Pass 0 to remove this dish from the cart."),
+  replace_quantity: z
+    .boolean()
+    .optional()
+    .describe("If true, sets the exact quantity instead of adding to the existing quantity."),
 });
 export type AddToCartInput = z.infer<typeof addToCartInputSchema>;
 

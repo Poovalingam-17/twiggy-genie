@@ -184,10 +184,14 @@ export async function previewOrder(
     );
     if (!safety.safe) {
       throw new DomainError(
-        safety.allergen_conflicts.length > 0 ? "ALLERGEN_CONFLICT" : "DIET_VIOLATION",
+        safety.allergen_conflicts.length > 0 ? "ALLERGEN_BLOCKED" : "DIET_BLOCKED",
         `Cart item "${item.name}" (${item.dish_id}) is blocked: ${safety.blocked_reasons.join(", ")}.`,
         422,
-        { dish_id: item.dish_id, blocked_reasons: safety.blocked_reasons },
+        {
+          dish_id: item.dish_id,
+          blocked_reasons: safety.blocked_reasons,
+          suggested_next_step: "Remove this dish with add_to_cart(dish_id, quantity=0) and preview again.",
+        },
       );
     }
   }
@@ -383,9 +387,14 @@ export async function placeOrder(
       );
       if (!safety.safe) {
         throw new DomainError(
-          safety.allergen_conflicts.length > 0 ? "ALLERGEN_CONFLICT" : "DIET_VIOLATION",
+          safety.allergen_conflicts.length > 0 ? "ALLERGEN_BLOCKED" : "DIET_BLOCKED",
           `Order blocked: "${row.dish.name}" (${row.dish.id}) fails current safety check (${safety.blocked_reasons.join(", ")}).`,
           422,
+          {
+            dish_id: row.dish.id,
+            blocked_reasons: safety.blocked_reasons,
+            suggested_next_step: "Remove the blocked dish and run preview_order again.",
+          },
         );
       }
     }

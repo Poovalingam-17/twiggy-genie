@@ -257,7 +257,7 @@ export async function addToCart(
   if (!safety.safe) {
     if (safety.allergen_conflicts.length > 0) {
       throw new DomainError(
-        "ALLERGEN_CONFLICT",
+        "ALLERGEN_BLOCKED",
         `"${dish.name}" (${dish.id}) contains restricted allergen(s): ${safety.allergen_conflicts.join(", ")}. It cannot be added to your cart.`,
         422,
         {
@@ -269,7 +269,7 @@ export async function addToCart(
       );
     }
     throw new DomainError(
-      "DIET_VIOLATION",
+      "DIET_BLOCKED",
       `"${dish.name}" (${dish.id}) violates your ${user.diet} diet rule (${safety.blocked_reasons.join(", ")}).`,
       422,
       {
